@@ -7,7 +7,7 @@ import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 from scipy.ndimage import uniform_filter1d
 
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 ext=pickle.load(open(f"{DATA}/extracted.pkl","rb")); roi=ext["roi_masks"]>0          # (19,150,382)
 den=tifffile.imread("denoise/results/support_pretrained_00011.tif").astype(np.float32)
 anat=den.mean(0); anat=(anat-np.percentile(anat,5))/(np.percentile(anat,99.5)-np.percentile(anat,5)); anat=np.clip(anat,0,1)

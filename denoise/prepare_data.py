@@ -14,7 +14,7 @@ import os, sys, glob, shutil
 import numpy as np, tifffile
 
 DATA="/scratch/sd5963/voltage_denoising_2026/data"
-ROOT="/scratch/vsp7230/Voltage_Denoising/denoise/data"
+ROOT="/scratch/sd5963/voltage_denoising_2026/denoise/data"
 STAGES={"splatted":"*_{idx:05d}_splatted.tif",
         "aligned_to_session":"*_{idx:05d}_splatted_aligned_to_session.tif"}
 

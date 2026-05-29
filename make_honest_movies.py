@@ -4,7 +4,7 @@ NO masks, NO mean-substitution. Only a fixed display contrast (per panel) — th
 This shows the true per-frame denoising quality (noisier than any composite — that's reality)."""
 import glob, numpy as np, tifffile, imageio.v2 as imageio
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 x0,x1,y0,y1=47,334,1,149; S,E=300,560
 raw=tifffile.imread(sorted(glob.glob(DATA+"/*00011_splatted_aligned_to_session.tif"))[0]).astype(np.float32)[S:E,y0:y1,x0:x1]
 sup=tifffile.imread("denoise/results/support_trained_00011.tif").astype(np.float32)[S-30:E-30,y0:y1,x0:x1]

@@ -4,7 +4,7 @@ contrast, NO masks, NO mean-substitution. Cells visible; they brighten as they f
 import os, sys, glob, numpy as np, tifffile, imageio.v2 as imageio
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import uniform_filter1d, gaussian_filter
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 STILL="--still" in sys.argv
 x0,x1,y0,y1=47,334,1,149
 srd=tifffile.imread(glob.glob("denoise/results_srdtrans/test/**/acq_00011_*output.tif",recursive=True)[0]).astype(np.float32)[:,y0:y1,x0:x1]

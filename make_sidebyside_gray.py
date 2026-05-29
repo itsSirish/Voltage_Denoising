@@ -6,7 +6,7 @@ import os, sys, glob, pickle, numpy as np, tifffile, imageio.v2 as imageio
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import uniform_filter1d
 
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 STILL_ONLY = "--still" in sys.argv
 SMOOTH=9                                                       # temporal smoothing window (frames, ~20ms)
 

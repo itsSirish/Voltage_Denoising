@@ -5,7 +5,7 @@ re-tile with overlap averaging. Same block as cpu_baselines for a fair compariso
 import os, glob, numpy as np, tifffile, time
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"
 fn=sorted(g for g in glob.glob(DATA+"/*00011_splatted_aligned_to_session.tif") if os.path.getsize(g)>1e5)[0]
 T,Y0,X0,YS,XS=400,40,150,96,96
 with tifffile.TiffFile(fn) as t: mov=t.asarray(key=range(T)).astype(np.float32)

@@ -3,7 +3,7 @@ lab's GROUND-TRUTH spikes (acq_00011 = rep1/orient0). All aligned to BM4D's wind
 300-560) and cropped FOV. Shows noise reduced + spikes preserved, quantified."""
 import glob, pickle, numpy as np, tifffile
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 x0,x1,y0,y1=47,334,1,149; S,E=300,560; n=E-S
 proc=pickle.load(open(f"{DATA}/processed.pkl","rb")); roi=(np.asarray(proc["roi_masks"])>0)[:,y0:y1,x0:x1]
 gt=np.asarray(proc["spikes"])[1,0][:,S:E]                         # GT spikes in window (19,260)

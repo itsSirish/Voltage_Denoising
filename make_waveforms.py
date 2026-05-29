@@ -2,7 +2,7 @@
 (already detrended/filtered + spike-detected). Matches the FORCE-1s/440Hz reference."""
 import pickle, numpy as np
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 proc=pickle.load(open(f"{DATA}/processed.pkl","rb"))
 dff=np.asarray(proc["dff"]); spk=np.asarray(proc["spikes"]); conds=proc["stim_conditions"]
 roi=np.asarray(proc["roi_masks"])>0; mean_im=np.asarray(proc["mean_im"][9] if isinstance(proc["mean_im"],list) else proc["mean_im"])

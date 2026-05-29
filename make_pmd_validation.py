@@ -29,5 +29,5 @@ for nm,mov in [("raw",raw),("PMD",pmd)]:
         noises.append(tr[i][q].std())
         if len(sp): amps.append(np.median([tr[i][p]-np.median(tr[i]) for p in sp]))
     print(f"{nm:6s} noise {np.median(noises):.4f} spikeAmp {np.nanmedian(amps):.4f}")
-np.save("/scratch/vsp7230/Voltage_Denoising/figs/pmd_block.npy",pmd)
+np.save("/scratch/sd5963/voltage_denoising_2026/figs/pmd_block.npy",pmd)
 print("PMD block saved")

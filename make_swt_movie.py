@@ -6,7 +6,7 @@ Usage: python make_swt_movie.py"""
 import glob, numpy as np, tifffile, imageio.v2 as imageio, pywt
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import uniform_filter1d, gaussian_filter
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 x0,x1,y0,y1=47,334,1,149; S,E=300,560; K=0.3; WAV="sym8"; LVL=4
 
 raw=tifffile.imread(sorted(glob.glob(DATA+"/*00011_splatted_aligned_to_session.tif"))[0]).astype(np.float32)[:,y0:y1,x0:x1]

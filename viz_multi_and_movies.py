@@ -16,7 +16,7 @@ import imageio.v2 as iio
 from scipy.signal import welch
 
 DATA = "/scratch/sd5963/voltage_denoising_2026/data"
-OUT  = "/scratch/vsp7230/Voltage_Denoising/figs"
+OUT  = "/scratch/sd5963/voltage_denoising_2026/figs"
 os.makedirs(OUT, exist_ok=True)
 def f(n): return os.path.join(DATA, n)
 

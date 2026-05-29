@@ -5,8 +5,8 @@ import os, glob, pickle, numpy as np, tifffile, imageio.v2 as imageio
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"
-DEN="/scratch/vsp7230/Voltage_Denoising/denoise/results/support_pretrained_00011.tif"
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"
+DEN="/scratch/sd5963/voltage_denoising_2026/denoise/results/support_pretrained_00011.tif"
 FR=440
 with open(f"{DATA}/extracted.pkl","rb") as fh: ext=pickle.load(fh)
 roi=ext["roi_masks"]>0                                  # (19,150,382) bool

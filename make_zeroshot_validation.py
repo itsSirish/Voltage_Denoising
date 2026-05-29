@@ -9,7 +9,7 @@ only ~1-2 frames wide). Savitzky-Golay = local polynomial fit, preserves peak sh
 import glob, pickle, numpy as np, tifffile, pywt
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.signal import butter, filtfilt, savgol_filter
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 
 # ---- data + dF/F traces (identical to make_filter_validation.py) ----
 proc=pickle.load(open(f"{DATA}/processed.pkl","rb")); roi=np.asarray(proc["roi_masks"])>0

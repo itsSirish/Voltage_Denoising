@@ -3,7 +3,7 @@ movie with light temporal smoothing + contrast (no masks, no mean). Usage: pytho
 import os, sys, glob, numpy as np, tifffile, imageio.v2 as imageio, bm4d
 import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
 from scipy.ndimage import uniform_filter1d, gaussian_filter
-DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/vsp7230/Voltage_Denoising/figs"; FR=440
+DATA="/scratch/sd5963/voltage_denoising_2026/data"; OUT="/scratch/sd5963/voltage_denoising_2026/figs"; FR=440
 acq=sys.argv[1] if len(sys.argv)>1 else "00011"
 x0,x1,y0,y1=47,334,1,149; S,E=200,560                    # 360-frame window
 fn=sorted(g for g in glob.glob(DATA+f"/*{acq}_splatted_aligned_to_session.tif") if os.path.getsize(g)>1e5)[0]
