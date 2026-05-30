@@ -1,0 +1,25 @@
+{
+  "preprocessing": {
+    "drop_lines": 2,
+    "n_frames": null
+  },
+  "splatting": {
+    "eod_amplitude": 0.028,
+    "eod_intensity_correction": false,
+    "eod_n_spots": 5,
+    "eod_phase_rad": [
+      0.7,
+      -0.7
+    ],
+    "impute_missing": false,
+    "reso_phase_shift_px": [
+      0,
+      0
+    ],
+    "reso_temporal_fill_fraction": 0.71,
+    "scan_aspect": 2.55,
+    "splat_grid_upsample_factor": 3,
+    "splat_sigma_px": 0.25,
+    "use_multiprocessing": true
+  }
+}
