@@ -34,7 +34,12 @@ slurm_logs/
 denoise/results/
 denoise/results_support/
 denoise/results_srdtrans/
+denoise/results_*/
 denoise/data/
+
+# --- Raw data dir (lives outside the repo) & vendored pip libs ----------------
+/data/
+.pylibs/
 
 # --- Vendored third-party repos (clone separately; they have their own git) --
 denoise/SUPPORT/

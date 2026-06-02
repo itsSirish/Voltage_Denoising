@@ -26,7 +26,12 @@ model = SUPPORT(in_channels=61, mid_channels=opt.mid_channels, depth=5,
 model.load_state_dict(torch.load(opt.model_file, map_location=dev))
 model.eval()
 
-img = skio.imread(opt.data_file).astype(np.float32)
+# robust full-stack read: some stages (splatted) have pages NOT in a series, so
+# skio/tifffile default read returns only the first frame -> read pages explicitly.
+import tifffile as _tff
+with _tff.TiffFile(opt.data_file) as _tf:
+    _n = len(_tf.pages)
+    img = (_tf.asarray(key=range(_n)) if _n > 1 else _tf.asarray()).astype(np.float32)
 if opt.max_frames: img = img[:opt.max_frames]
 print("input movie:", img.shape)
 demo = torch.from_numpy(img).type(torch.FloatTensor)
