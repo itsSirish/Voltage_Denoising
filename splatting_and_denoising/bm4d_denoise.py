@@ -75,10 +75,12 @@ def denoise_chunks(stack, sigma, chunk_size, overlap):
         chunk_out = bm4d(chunk_in, sigma).transpose(2, 0, 1)
 
         ramp = np.ones(ct, np.float64)
+        ol_head = min(overlap, ct)          # guard: last chunk may be shorter than overlap
+        ol_tail = min(overlap, ct)
         if k > 0:
-            ramp[:overlap] = np.linspace(0, 1, overlap)
+            ramp[:ol_head] = np.linspace(0, 1, ol_head)
         if k < len(starts) - 1 and e < T:
-            ramp[ct - overlap:] = np.linspace(1, 0, overlap)
+            ramp[ct - ol_tail:] = np.linspace(1, 0, ol_tail)
 
         output[s:e]  += chunk_out * ramp[:, None, None]
         weights[s:e] += ramp
