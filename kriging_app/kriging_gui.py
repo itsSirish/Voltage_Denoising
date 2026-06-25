@@ -184,6 +184,7 @@ class KrigGui(QtWidgets.QMainWindow):
         glw = pg.GraphicsLayoutWidget()
         self.vb_splat = glw.addViewBox(row=0, col=0, lockAspect=True)
         self.vb_krig = glw.addViewBox(row=0, col=1, lockAspect=True)
+        self.vb_splat.invertY(True); self.vb_krig.invertY(True)   # row 0 at top (image convention)
         self.img_splat = pg.ImageItem(); self.vb_splat.addItem(self.img_splat)
         self.img_krig = pg.ImageItem(); self.vb_krig.addItem(self.img_krig)
         self.vb_krig.setXLink(self.vb_splat); self.vb_krig.setYLink(self.vb_splat)
@@ -367,6 +368,7 @@ class KrigGui(QtWidgets.QMainWindow):
         glw = pg.GraphicsLayoutWidget()
         self.vb_d0 = glw.addViewBox(row=0, col=0, lockAspect=True)
         self.vb_d1 = glw.addViewBox(row=0, col=1, lockAspect=True)
+        self.vb_d0.invertY(True); self.vb_d1.invertY(True)        # row 0 at top
         self.img_d0 = pg.ImageItem(); self.vb_d0.addItem(self.img_d0)
         self.img_d1 = pg.ImageItem(); self.vb_d1.addItem(self.img_d1)
         self.vb_d1.setXLink(self.vb_d0); self.vb_d1.setYLink(self.vb_d0)
