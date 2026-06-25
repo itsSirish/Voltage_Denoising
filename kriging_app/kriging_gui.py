@@ -22,6 +22,7 @@ from krig_backend import Cloud, sharpness
 
 DATA_DIR = os.path.join(HERE, "data")
 RBF_KERNELS = ["thin_plate_spline", "gaussian", "multiquadric", "linear", "cubic", "quintic"]
+SCALE_FREE = {"thin_plate_spline", "cubic", "linear", "quintic"}   # ignore epsilon
 OK_MODELS = ["gaussian", "exponential", "spherical", "linear"]
 FR = 440.0
 
@@ -145,8 +146,12 @@ class KrigGui(QtWidgets.QMainWindow):
         self.rbf_eps = LabeledSlider(0.05, 20.0, 1.78, dec=2)
         self.rbf_smooth = LabeledSlider(0.0, 50.0, 1.0, dec=2)
         self.rbf_k = _ispin(4, 24, 16)
-        frbf.addRow("kernel", self.rbf_kernel); frbf.addRow("epsilon (length)", self.rbf_eps)
+        self.rbf_eps.setToolTip("Only affects gaussian / multiquadric kernels "
+                                "(scale-free kernels ignore epsilon).")
+        self.lbl_eps = QtWidgets.QLabel("epsilon (length)")
+        frbf.addRow("kernel", self.rbf_kernel); frbf.addRow(self.lbl_eps, self.rbf_eps)
         frbf.addRow("smoothing (nugget)", self.rbf_smooth); frbf.addRow("neighbors k", self.rbf_k)
+        self.rbf_kernel.currentIndexChanged.connect(self._update_eps_enabled)
         L.addWidget(self.grbf)
 
         self.gok = QtWidgets.QGroupBox("Ordinary Kriging params")
@@ -202,9 +207,15 @@ class KrigGui(QtWidgets.QMainWindow):
         for w in (self.rbf_eps, self.rbf_smooth, self.rbf_k,
                   self.ok_nugget, self.ok_range, self.ok_k):
             w.valueChanged.connect(self._schedule)
+        self._update_eps_enabled()
         self._method_changed()
 
     # ----------------------------------------------------------- handlers ----
+    def _update_eps_enabled(self, *a):
+        on = self.rbf_kernel.currentText() not in SCALE_FREE
+        self.rbf_eps.setEnabled(on)
+        self.lbl_eps.setText("epsilon (length)" if on else "epsilon (n/a for this kernel)")
+
     def _method_changed(self):
         is_rbf = self.method_combo.currentIndex() == 0
         self.grbf.setVisible(is_rbf); self.gok.setVisible(not is_rbf)
@@ -375,7 +386,7 @@ class KrigGui(QtWidgets.QMainWindow):
         self.img_d0 = pg.ImageItem(); self.vb_d0.addItem(self.img_d0)
         self.img_d1 = pg.ImageItem(); self.vb_d1.addItem(self.img_d1)
         self.vb_d1.setXLink(self.vb_d0); self.vb_d1.setYLink(self.vb_d0)
-        glw.addLabel("mean image (anatomy)", row=1, col=0)
+        glw.addLabel("mean image (anatomy — fixed ref)", row=1, col=0)
         glw.addLabel("slow-drift map BEFORE", row=1, col=1)
         glw.addLabel("slow-drift map AFTER (shared scale)", row=1, col=2)
         self.p_trace = glw.addPlot(row=2, col=0, colspan=3)
