@@ -35,6 +35,42 @@ def _ispin(lo, hi, val, w=120):
     s = QtWidgets.QSpinBox(); s.setRange(lo, hi); s.setValue(val); s.setMaximumWidth(w); return s
 
 
+Signal = getattr(QtCore, "Signal", None) or QtCore.pyqtSignal
+
+
+class LabeledSlider(QtWidgets.QWidget):
+    """Horizontal slider over a float range with a live value label. Drag to explore;
+    emits valueChanged(float). .value()/.setValue() behave like a spinbox."""
+    valueChanged = Signal(float)
+
+    def __init__(self, lo, hi, val, dec=2, steps=1000):
+        super().__init__()
+        self.lo, self.hi, self.steps, self.dec = float(lo), float(hi), int(steps), dec
+        lay = QtWidgets.QHBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0); lay.setSpacing(6)
+        self.s = QtWidgets.QSlider(QtCore.Qt.Orientation.Horizontal)
+        self.s.setRange(0, self.steps); self.s.setMinimumWidth(130)
+        self.lab = QtWidgets.QLabel(); self.lab.setMinimumWidth(46)
+        lay.addWidget(self.s, 1); lay.addWidget(self.lab, 0)
+        self.s.valueChanged.connect(self._on)
+        self.setValue(val)
+
+    def _to_float(self, i):
+        return self.lo + (self.hi - self.lo) * i / self.steps
+
+    def _to_int(self, v):
+        return int(round((float(v) - self.lo) / (self.hi - self.lo) * self.steps))
+
+    def _on(self, i):
+        v = self._to_float(i); self.lab.setText(f"{v:.{self.dec}f}"); self.valueChanged.emit(v)
+
+    def value(self):
+        return self._to_float(self.s.value())
+
+    def setValue(self, v):
+        self.s.blockSignals(True); self.s.setValue(max(0, min(self.steps, self._to_int(v))))
+        self.s.blockSignals(False); self.lab.setText(f"{self.value():.{self.dec}f}")
+
+
 def discover_bundles():
     out = []
     for p in sorted(glob.glob(os.path.join(DATA_DIR, "bundle_*.npz"))):
@@ -106,8 +142,8 @@ class KrigGui(QtWidgets.QMainWindow):
         frbf = QtWidgets.QFormLayout(self.grbf)
         self.rbf_kernel = QtWidgets.QComboBox(); self.rbf_kernel.addItems(RBF_KERNELS)
         self.rbf_kernel.setCurrentText("thin_plate_spline")
-        self.rbf_eps = _dspin(0.01, 50.0, 1.78, dec=3, step=0.1)
-        self.rbf_smooth = _dspin(0.0, 1e6, 1.0, dec=3, step=0.5)
+        self.rbf_eps = LabeledSlider(0.05, 20.0, 1.78, dec=2)
+        self.rbf_smooth = LabeledSlider(0.0, 50.0, 1.0, dec=2)
         self.rbf_k = _ispin(4, 24, 16)
         frbf.addRow("kernel", self.rbf_kernel); frbf.addRow("epsilon (length)", self.rbf_eps)
         frbf.addRow("smoothing (nugget)", self.rbf_smooth); frbf.addRow("neighbors k", self.rbf_k)
@@ -116,8 +152,8 @@ class KrigGui(QtWidgets.QMainWindow):
         self.gok = QtWidgets.QGroupBox("Ordinary Kriging params")
         fok = QtWidgets.QFormLayout(self.gok)
         self.ok_model = QtWidgets.QComboBox(); self.ok_model.addItems(OK_MODELS)
-        self.ok_nugget = _dspin(0.0, 1.0, 0.30, dec=3, step=0.02)
-        self.ok_range = _dspin(0.3, 60.0, 4.5, dec=2, step=0.5)
+        self.ok_nugget = LabeledSlider(0.0, 1.0, 0.30, dec=3)
+        self.ok_range = LabeledSlider(0.3, 40.0, 4.5, dec=2)
         self.ok_k = _ispin(4, 24, 12)
         fok.addRow("variogram", self.ok_model); fok.addRow("nugget (frac of sill)", self.ok_nugget)
         fok.addRow("range (px)", self.ok_range); fok.addRow("neighbors k", self.ok_k)
@@ -237,7 +273,7 @@ class KrigGui(QtWidgets.QMainWindow):
 
     def _schedule(self, *a):
         if self.cloud is not None:
-            self._recompute_timer.start(250)
+            self._recompute_timer.start(180)
 
     def _recompute(self):
         if self.cloud is None:
