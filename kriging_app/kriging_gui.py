@@ -366,16 +366,21 @@ class KrigGui(QtWidgets.QMainWindow):
         self.pp_info.setWordWrap(True); V.addWidget(self.pp_info)
 
         glw = pg.GraphicsLayoutWidget()
-        self.vb_d0 = glw.addViewBox(row=0, col=0, lockAspect=True)
-        self.vb_d1 = glw.addViewBox(row=0, col=1, lockAspect=True)
-        self.vb_d0.invertY(True); self.vb_d1.invertY(True)        # row 0 at top
+        self.vb_mean = glw.addViewBox(row=0, col=0, lockAspect=True)
+        self.vb_d0 = glw.addViewBox(row=0, col=1, lockAspect=True)
+        self.vb_d1 = glw.addViewBox(row=0, col=2, lockAspect=True)
+        for vb in (self.vb_mean, self.vb_d0, self.vb_d1):
+            vb.invertY(True)                                      # row 0 at top
+        self.img_mean = pg.ImageItem(); self.vb_mean.addItem(self.img_mean)
         self.img_d0 = pg.ImageItem(); self.vb_d0.addItem(self.img_d0)
         self.img_d1 = pg.ImageItem(); self.vb_d1.addItem(self.img_d1)
         self.vb_d1.setXLink(self.vb_d0); self.vb_d1.setYLink(self.vb_d0)
-        glw.addLabel("drift map BEFORE", row=1, col=0); glw.addLabel("drift map AFTER", row=1, col=1)
-        self.p_trace = glw.addPlot(row=2, col=0, colspan=2)
+        glw.addLabel("mean image (anatomy)", row=1, col=0)
+        glw.addLabel("slow-drift map BEFORE", row=1, col=1)
+        glw.addLabel("slow-drift map AFTER (shared scale)", row=1, col=2)
+        self.p_trace = glw.addPlot(row=2, col=0, colspan=3)
         self.p_trace.setTitle("global-mean trace (before=grey, after=red)"); self.p_trace.showGrid(x=True, y=True, alpha=0.2)
-        self.p_psd = glw.addPlot(row=3, col=0, colspan=2)
+        self.p_psd = glw.addPlot(row=3, col=0, colspan=3)
         self.p_psd.setTitle("global-mean PSD (log-log) — watch 60Hz & <2Hz drift")
         self.p_psd.setLogMode(x=True, y=True); self.p_psd.showGrid(x=True, y=True, alpha=0.2)
         V.addWidget(glw, 1)
@@ -388,6 +393,9 @@ class KrigGui(QtWidgets.QMainWindow):
             self._win = self.cloud.preview_window()
         except Exception as e:
             QtWidgets.QMessageBox.critical(self, "No window", str(e)); return
+        # anatomy reference (the splatting mean image)
+        mlo, mhi = np.percentile(self._splat_img, [1, 99.5])
+        self.img_mean.setImage(self._splat_img.T, levels=(mlo, mhi)); self.vb_mean.autoRange()
         self.statusBar().showMessage(f"preview window {self._win.shape}", 4000)
         self._pp_recompute()
 
@@ -407,7 +415,9 @@ class KrigGui(QtWidgets.QMainWindow):
                                      dc_band=(float(self.dc_lo.value()), float(self.dc_hi.value())),
                                      motion=self.cb_mc.isChecked())
             d0, d1 = B.drift_map(self._win, FR), B.drift_map(out, FR)
-            self.img_d0.setImage(d0.T); self.img_d1.setImage(d1.T); self.vb_d0.autoRange()
+            lev = (float(np.percentile(d0, 2)), float(np.percentile(d0, 99)))  # SHARED scale
+            self.img_d0.setImage(d0.T, levels=lev); self.img_d1.setImage(d1.T, levels=lev)
+            self.vb_d0.autoRange()
             g0 = self._win.reshape(self._win.shape[0], -1).mean(1)
             g1 = out.reshape(out.shape[0], -1).mean(1)
             t = np.arange(len(g0)) / FR
@@ -418,9 +428,13 @@ class KrigGui(QtWidgets.QMainWindow):
             self.p_psd.clear()
             self.p_psd.plot(f0[1:], P0[1:], pen=pg.mkPen((150, 150, 150), width=1))
             self.p_psd.plot(f1[1:], P1[1:], pen=pg.mkPen((220, 40, 40), width=1))
-            mc = f"  motion_rms={info['motion_rms_px']:.3f}px" if "motion_rms_px" in info else ""
-            self.pp_info.setText(f"drift-map median  {np.median(d0):.2f} → {np.median(d1):.2f}   "
-                                 f"(lower = less slow drift){mc}   |   grey=before, red=after")
+            mc = f"  ·  motion_rms={info['motion_rms_px']:.3f}px" if "motion_rms_px" in info else ""
+            self.pp_info.setText(
+                f"drift map = per-pixel <2 Hz wobble (the flicker); darker = steadier. "
+                f"median {np.median(d0):.2f} → {np.median(d1):.2f} "
+                f"({100*(1-np.median(d1)/max(np.median(d0),1e-6)):.0f}% less drift){mc}.  "
+                f"Trace/PSD below: grey=before, red=after — watch the 60 Hz spike (notch) "
+                f"and the low-Hz left end (high-pass).")
         except Exception as e:
             self.statusBar().showMessage(f"preprocess failed: {e}", 6000)
         finally:
