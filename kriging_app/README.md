@@ -72,6 +72,7 @@ from a multi-GB tif.
 | `run2-1_00001` | FOV2 visual-stim, acq 00001 |
 | `run2-1_00050` | FOV2 visual-stim, acq 00050 |
 | `fov1run5_00001` | FOV1 olfactory, acq 00001 (different optics/grid) |
+| `old-FOV3_00050` | **OLD** session FOV3 8X, acq 00050 — the held-out denoising reference (150×382 grid) |
 
 ## Adding more acquisitions (cluster only)
 
