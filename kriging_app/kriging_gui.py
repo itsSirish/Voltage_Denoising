@@ -108,16 +108,22 @@ class KrigGui(QtWidgets.QMainWindow):
         self.btn_pbrowse.clicked.connect(self._browse_params)
         prow = QtWidgets.QWidget(); pl = QtWidgets.QHBoxLayout(prow); pl.setContentsMargins(0, 0, 0, 0)
         pl.addWidget(self.params_edit, 1); pl.addWidget(self.btn_pbrowse, 0)
-        self.navg_spin = _ispin(20, 2000, 200, w=90)
-        self.win_spin = _ispin(32, 512, 96, w=90)
+        self.navg_spin = _ispin(20, 2640, 200, w=90)
+        self.win_spin = _ispin(64, 2640, 660, w=90)
+        tip = ("Applies ONLY to 'Load raw .tif' — click that button to apply a new value. "
+               "Example bundles are precomputed, so these are ignored for them.")
+        self.navg_spin.setToolTip(tip); self.win_spin.setToolTip(tip)
+        self.navg_spin.setEnabled(False); self.win_spin.setEnabled(False)  # enabled once a raw tif is chosen
+        self.raw_edit.textChanged.connect(
+            lambda t: (self.navg_spin.setEnabled(bool(t)), self.win_spin.setEnabled(bool(t))))
         self.btn_load_raw = QtWidgets.QPushButton("Load raw .tif")
         self.btn_load_raw.setStyleSheet("QPushButton{background:rgb(46,125,50);color:white;"
                                         "border-radius:6px;padding:6px;}")
         self.btn_load_raw.clicked.connect(self._load_raw)
         fdata.addRow("Raw tif", raw_row)
         fdata.addRow("Params", prow)
-        fdata.addRow("Avg frames", self.navg_spin)
-        fdata.addRow("Preview win", self.win_spin)
+        fdata.addRow("Avg frames (raw only)", self.navg_spin)
+        fdata.addRow("Preview win (raw only)", self.win_spin)
         fdata.addRow(self.btn_load_raw)
         # --- or a shipped example bundle ---
         self.bundle_combo = QtWidgets.QComboBox()
