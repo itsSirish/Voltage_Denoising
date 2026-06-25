@@ -1,0 +1,235 @@
+"""krig_backend.py — PORTABLE recon engine (no cluster paths, no raw data, no lab repo).
+
+Loads a small precomputed BUNDLE (.npz) holding the temporal-mean scattered sample
+cloud + a short splatted preview window, then computes kriging live on the cloud:
+  * splat()  — lab gaussian normalized-convolution (reference; shows the bars)
+  * rbf()    — scipy RBFInterpolator local kriging (kernel/epsilon/smoothing/k)
+  * ok()     — true LOCAL Ordinary Kriging (variogram nugget/sill/range, cached kNN)
+Plus temporal preprocessing (notch / high-pass / de-cardio / motion) on the window.
+
+Bundles are made on the cluster with make_bundles.py and shipped in ./data.
+Pure numpy/scipy — runs on any desktop.
+"""
+import numpy as np
+import scipy.ndimage as ndi
+from scipy.spatial import cKDTree
+from scipy.interpolate import RBFInterpolator
+from scipy.signal import iirnotch, butter, filtfilt
+
+
+def variogram(h, nugget, sill, rng, model="gaussian"):
+    h = np.asarray(h, np.float64); rng = max(float(rng), 1e-6)
+    if model == "gaussian":
+        g = sill * (1.0 - np.exp(-(h * h) / (rng * rng)))
+    elif model == "exponential":
+        g = sill * (1.0 - np.exp(-h / rng))
+    elif model == "spherical":
+        hr = np.clip(h / rng, 0, 1); g = sill * (1.5 * hr - 0.5 * hr ** 3)
+    elif model == "linear":
+        g = sill * np.clip(h / rng, 0, 1)
+    else:
+        raise ValueError(f"unknown variogram model {model}")
+    return g + nugget * (h > 0)
+
+
+class Cloud:
+    """Mean sample cloud + cached kNN geometry, loaded from a portable bundle."""
+
+    @classmethod
+    def from_raw(cls, raw_tif, params_path, navg=200, win=96, win_start=0, win_ds=2, kmax=24):
+        """Build the cloud (+ preview window) straight from a local raw ScanImage .tif
+        + its splat_params.json — the splatgui-style 'Browse' path. Needs geometry.py."""
+        import os
+        from geometry import build_cloud, splat_window
+        pts, vals, n_y, n_x, up, fy, fx, sigma_px, P = build_cloud(raw_tif, params_path, navg)
+        self = cls.__new__(cls)
+        self.pts = pts.astype(np.float64); self.vals = vals.astype(np.float64)
+        self.n_y, self.n_x, self.up = n_y, n_x, up
+        self.fy, self.fx = fy, fx
+        self.sigma_px = float(sigma_px)
+        self.lo, self.hi = float(self.vals.min()), float(self.vals.max())
+        self.fr = 440.0
+        win_stk = splat_window(raw_tif, P, win_start, win)
+        if win_ds > 1:
+            T, H, W = win_stk.shape; f = win_ds; H2, W2 = H // f, W // f
+            win_stk = win_stk[:, :H2 * f, :W2 * f].reshape(T, H2, f, W2, f).mean((2, 4)).astype(np.float32)
+        self.window = win_stk; self.win_ds = win_ds
+        self.label = os.path.basename(raw_tif)
+        self.kmax = kmax
+        self._build_query(); self._build_knn()
+        self._splat_cache = self._splat()
+        return self
+
+    @classmethod
+    def from_bundle(cls, path, kmax=24):
+        z = np.load(path, allow_pickle=False)
+        self = cls.__new__(cls)
+        self.pts = z["pts"].astype(np.float64)
+        self.vals = z["vals"].astype(np.float64)
+        self.n_y, self.n_x, self.up = int(z["n_y"]), int(z["n_x"]), int(z["up"])
+        self.fy, self.fx = int(z["fy"]), int(z["fx"])
+        self.sigma_px = float(z["sigma_px"])
+        self.lo, self.hi = float(z["lo"]), float(z["hi"])
+        self.fr = float(z["fr"]) if "fr" in z else 440.0
+        self.window = z["window"].astype(np.float32) if "window" in z.files else None
+        self.win_ds = int(z["win_ds"]) if "win_ds" in z.files else 1
+        self.label = str(z["label"]) if "label" in z.files else path
+        self.kmax = kmax
+        self._build_query(); self._build_knn()
+        self._splat_cache = self._splat()
+        return self
+
+    def _build_query(self):
+        gy = (np.arange(self.fy) + 0.5) * self.up
+        gx = (np.arange(self.fx) + 0.5) * self.up
+        GY, GX = np.meshgrid(gy, gx, indexing="ij")
+        self.query = np.column_stack([GY.ravel(), GX.ravel()]).astype(np.float64)
+
+    def _build_knn(self):
+        tree = cKDTree(self.pts)
+        d0, idx = tree.query(self.query, k=self.kmax)
+        self.idx, self.d0 = idx, d0
+        nc = self.pts[idx]
+        diff = nc[:, :, None, :] - nc[:, None, :, :]
+        self.D = np.sqrt((diff * diff).sum(-1))
+        self.vals_nb = self.vals[idx]
+
+    # --- recon methods --------------------------------------------------------
+    def _splat(self):
+        ii = np.clip(self.pts[:, 0], 0, self.n_y - 1).astype(np.int64)
+        jj = np.clip(self.pts[:, 1], 0, self.n_x - 1).astype(np.int64)
+        idx = ii * self.n_x + jj
+        num = np.bincount(idx, self.vals, self.n_y * self.n_x).reshape(self.n_y, self.n_x)
+        den = np.bincount(idx, None, self.n_y * self.n_x).reshape(self.n_y, self.n_x)
+        s = self.sigma_px * self.up
+        nsf = ndi.gaussian_filter(num.astype(np.float32), s)
+        dsf = ndi.gaussian_filter(den.astype(np.float32), s)
+        img = nsf / np.maximum(dsf, 1e-18)
+        img = ndi.zoom(img, 1.0 / self.up, order=1)[:self.fy, :self.fx]
+        return np.clip(img, self.lo, self.hi).astype(np.float32)
+
+    def splat(self):
+        return self._splat_cache
+
+    def rbf(self, kernel="thin_plate_spline", epsilon=0.5, smoothing=0.0, k=16):
+        kw = {} if kernel in {"cubic", "linear", "quintic", "thin_plate_spline"} \
+            else {"epsilon": float(epsilon)}
+        img = None
+        for nug in (float(smoothing), 1e-3, 1e-2, 1e-1, 1.0):
+            try:
+                r = RBFInterpolator(self.pts, self.vals, neighbors=int(k),
+                                    kernel=kernel, smoothing=nug, **kw)
+                img = r(self.query).reshape(self.fy, self.fx); break
+            except np.linalg.LinAlgError:
+                continue
+        if img is None:
+            img = np.full((self.fy, self.fx), self.vals.mean(), np.float32)
+        return np.clip(img, self.lo, self.hi).astype(np.float32)
+
+    def ok(self, model="gaussian", nugget=1.0, sill=None, rng=None, k=12):
+        k = int(min(k, self.kmax))
+        if sill is None:
+            sill = float(self.vals.var())
+        if rng is None:
+            rng = 1.5 * self.up
+        D, d0, vnb = self.D[:, :k, :k], self.d0[:, :k], self.vals_nb[:, :k]
+        Q = D.shape[0]
+        G = variogram(D, nugget, sill, rng, model)
+        di = np.arange(k); G[:, di, di] = 0.0
+        g0 = variogram(d0, nugget, sill, rng, model)
+        A = np.empty((Q, k + 1, k + 1), np.float64)
+        A[:, :k, :k] = G; A[:, :k, k] = 1.0; A[:, k, :k] = 1.0; A[:, k, k] = 0.0
+        b = np.empty((Q, k + 1, 1), np.float64); b[:, :k, 0] = g0; b[:, k, 0] = 1.0
+        A[:, di, di] += 1e-9
+        try:
+            w = np.linalg.solve(A, b)[:, :, 0]
+        except np.linalg.LinAlgError:
+            A[:, di, di] += 1e-3; w = np.linalg.solve(A, b)[:, :, 0]
+        est = (w[:, :k] * vnb).sum(1)
+        return np.clip(est.reshape(self.fy, self.fx), self.lo, self.hi).astype(np.float32)
+
+    def preview_window(self):
+        """The shipped splatted preview window (T,h,w) for the preprocessing tab."""
+        if self.window is None:
+            raise RuntimeError("bundle has no preview window")
+        return self.window
+
+
+# ===================== temporal preprocessing (post-recon) ===================
+def apply_notch(stk, fr=440.0, freqs=(60, 120, 180), q=30.0):
+    T = stk.shape[0]; x = stk.reshape(T, -1).astype(np.float32)
+    mu = x.mean(0, keepdims=True); x = x - mu
+    for f0 in freqs:
+        if f0 < fr / 2:
+            b, a = iirnotch(f0, q, fr); x = filtfilt(b, a, x, axis=0)
+    return (x + mu).reshape(stk.shape).astype(np.float32)
+
+
+def apply_highpass(stk, fr=440.0, cutoff=2.0, order=3):
+    T = stk.shape[0]; x = stk.reshape(T, -1).astype(np.float32)
+    mu = x.mean(0, keepdims=True)
+    b, a = butter(order, cutoff / (fr / 2), "high")
+    x = filtfilt(b, a, x - mu, axis=0)
+    return (x + mu).reshape(stk.shape).astype(np.float32)
+
+
+def apply_decardio(stk, fr=440.0, lo=0.8, hi=8.0):
+    T = stk.shape[0]; x = stk.reshape(T, -1).astype(np.float32)
+    g = x.mean(1)
+    b, a = butter(2, [lo / (fr / 2), hi / (fr / 2)], "band")
+    gb = filtfilt(b, a, g - g.mean()); denom = float((gb * gb).sum()) + 1e-9
+    beta = (gb[:, None] * (x - x.mean(0, keepdims=True))).sum(0) / denom
+    return (x - gb[:, None] * beta[None, :]).reshape(stk.shape).astype(np.float32)
+
+
+def apply_motion(stk, upsample=10):
+    ref = stk.mean(0)
+    try:
+        from skimage.registration import phase_cross_correlation
+        sub = True
+    except Exception:
+        sub = False
+    out = np.empty_like(stk); shifts = np.zeros((stk.shape[0], 2), np.float32)
+    for i in range(stk.shape[0]):
+        if sub:
+            sh, _, _ = phase_cross_correlation(ref, stk[i], upsample_factor=upsample,
+                                               normalization=None)
+        else:
+            F = np.fft.fft2(ref) * np.conj(np.fft.fft2(stk[i]))
+            cc = np.fft.ifft2(F / (np.abs(F) + 1e-12)).real
+            p = np.unravel_index(np.argmax(cc), cc.shape)
+            sh = np.array([p[0] if p[0] < cc.shape[0] // 2 else p[0] - cc.shape[0],
+                           p[1] if p[1] < cc.shape[1] // 2 else p[1] - cc.shape[1]], float)
+        shifts[i] = sh; out[i] = ndi.shift(stk[i], sh, order=1, mode="nearest")
+    return out, shifts
+
+
+def preprocess(stk, fr=440.0, notch=False, hp=False, hp_cut=2.0,
+               decardio=False, dc_band=(0.8, 8.0), motion=False):
+    info = {}
+    if motion:
+        stk, sh = apply_motion(stk); info["motion_rms_px"] = float(np.sqrt((sh ** 2).sum(1)).mean())
+    if notch:
+        stk = apply_notch(stk, fr)
+    if decardio:
+        stk = apply_decardio(stk, fr, *dc_band)
+    if hp:
+        stk = apply_highpass(stk, fr, hp_cut)
+    return stk, info
+
+
+def drift_map(stk, fr=440.0, cut=2.0):
+    T = stk.shape[0]; x = stk.reshape(T, -1).astype(np.float32)
+    mu = x.mean(0, keepdims=True)
+    b, a = butter(3, cut / (fr / 2), "low")
+    lf = filtfilt(b, a, x - mu, axis=0)
+    return lf.std(0).reshape(stk.shape[1:])
+
+
+def psd(trace, fr=440.0):
+    x = np.asarray(trace, float); x = x - x.mean(); w = np.hanning(len(x))
+    return np.fft.rfftfreq(len(x), 1 / fr), np.abs(np.fft.rfft(x * w)) ** 2
+
+
+def sharpness(img):
+    return float(ndi.laplace(img.astype(np.float32)).std())

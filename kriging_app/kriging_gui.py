@@ -1,0 +1,400 @@
+"""kriging_gui.py — PORTABLE live kriging tuner (PyQt6 + pyqtgraph).
+
+Runs on any desktop: loads the small bundles shipped in ./data (made on the cluster
+with make_bundles.py), then computes kriging LIVE on the mean sample cloud — any
+continuous param value, no fixed grid. Tab 1 = spatial recon (splatting reference vs
+RBF / Ordinary Kriging). Tab 2 = temporal preprocessing (notch/high-pass/de-cardio/
+motion) on the shipped preview window.
+
+Run:
+    pip install -r requirements.txt
+    python kriging_gui.py
+"""
+import os, sys, glob, traceback
+import numpy as np
+import pyqtgraph as pg
+from pyqtgraph.Qt import QtCore, QtWidgets
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import krig_backend as B
+from krig_backend import Cloud, sharpness
+
+DATA_DIR = os.path.join(HERE, "data")
+RBF_KERNELS = ["thin_plate_spline", "gaussian", "multiquadric", "linear", "cubic", "quintic"]
+OK_MODELS = ["gaussian", "exponential", "spherical", "linear"]
+FR = 440.0
+
+
+def _dspin(lo, hi, val, dec=3, step=0.05, w=120):
+    s = QtWidgets.QDoubleSpinBox(); s.setRange(lo, hi); s.setDecimals(dec)
+    s.setSingleStep(step); s.setValue(val); s.setMaximumWidth(w); return s
+
+
+def _ispin(lo, hi, val, w=120):
+    s = QtWidgets.QSpinBox(); s.setRange(lo, hi); s.setValue(val); s.setMaximumWidth(w); return s
+
+
+def discover_bundles():
+    out = []
+    for p in sorted(glob.glob(os.path.join(DATA_DIR, "bundle_*.npz"))):
+        out.append((os.path.basename(p)[len("bundle_"):-4], p))
+    return out
+
+
+class KrigGui(QtWidgets.QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Kriging Reconstruction Tuner (portable)")
+        self.resize(1500, 820)
+        self.cloud = None
+        self._recompute_timer = QtCore.QTimer(self); self._recompute_timer.setSingleShot(True)
+        self._recompute_timer.timeout.connect(self._recompute)
+        self._build_ui()
+
+    # ----------------------------------------------------------------- UI ----
+    def _build_ui(self):
+        splitter = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
+        self.setCentralWidget(splitter)
+        left = QtWidgets.QWidget(); L = QtWidgets.QVBoxLayout(left); L.setContentsMargins(8, 8, 8, 8)
+
+        gdata = QtWidgets.QGroupBox("Data")
+        fdata = QtWidgets.QFormLayout(gdata)
+        # --- load your own raw .tif (splatgui-style) ---
+        self.raw_edit = QtWidgets.QLineEdit(); self.raw_edit.setPlaceholderText("raw ScanImage .tif")
+        self.raw_edit.setReadOnly(True)
+        self.btn_browse = QtWidgets.QPushButton("Browse…"); self.btn_browse.clicked.connect(self._browse_raw)
+        raw_row = QtWidgets.QWidget(); rl = QtWidgets.QHBoxLayout(raw_row); rl.setContentsMargins(0, 0, 0, 0)
+        rl.addWidget(self.raw_edit, 1); rl.addWidget(self.btn_browse, 0)
+        self.params_edit = QtWidgets.QLineEdit(); self.params_edit.setPlaceholderText("splat_params.json (auto-found)")
+        self.btn_pbrowse = QtWidgets.QPushButton("…"); self.btn_pbrowse.setMaximumWidth(30)
+        self.btn_pbrowse.clicked.connect(self._browse_params)
+        prow = QtWidgets.QWidget(); pl = QtWidgets.QHBoxLayout(prow); pl.setContentsMargins(0, 0, 0, 0)
+        pl.addWidget(self.params_edit, 1); pl.addWidget(self.btn_pbrowse, 0)
+        self.navg_spin = _ispin(20, 2000, 200, w=90)
+        self.win_spin = _ispin(32, 512, 96, w=90)
+        self.btn_load_raw = QtWidgets.QPushButton("Load raw .tif")
+        self.btn_load_raw.setStyleSheet("QPushButton{background:rgb(46,125,50);color:white;"
+                                        "border-radius:6px;padding:6px;}")
+        self.btn_load_raw.clicked.connect(self._load_raw)
+        fdata.addRow("Raw tif", raw_row)
+        fdata.addRow("Params", prow)
+        fdata.addRow("Avg frames", self.navg_spin)
+        fdata.addRow("Preview win", self.win_spin)
+        fdata.addRow(self.btn_load_raw)
+        # --- or a shipped example bundle ---
+        self.bundle_combo = QtWidgets.QComboBox()
+        for label, path in discover_bundles():
+            self.bundle_combo.addItem(label, path)
+        self.btn_load = QtWidgets.QPushButton("Load example bundle")
+        self.btn_load.clicked.connect(self._load_clicked)
+        if self.bundle_combo.count():
+            fdata.addRow(QtWidgets.QLabel("— or shipped example —"))
+            fdata.addRow("Bundle", self.bundle_combo)
+            fdata.addRow(self.btn_load)
+        L.addWidget(gdata)
+
+        gmeth = QtWidgets.QGroupBox("Kriging method (right panel)")
+        fmeth = QtWidgets.QFormLayout(gmeth)
+        self.method_combo = QtWidgets.QComboBox()
+        self.method_combo.addItems(["RBF kriging (fast)", "Local Ordinary Kriging (variogram)"])
+        self.method_combo.currentIndexChanged.connect(self._method_changed)
+        fmeth.addRow("Method", self.method_combo)
+        L.addWidget(gmeth)
+
+        self.grbf = QtWidgets.QGroupBox("RBF kriging params")
+        frbf = QtWidgets.QFormLayout(self.grbf)
+        self.rbf_kernel = QtWidgets.QComboBox(); self.rbf_kernel.addItems(RBF_KERNELS)
+        self.rbf_kernel.setCurrentText("thin_plate_spline")
+        self.rbf_eps = _dspin(0.01, 50.0, 1.78, dec=3, step=0.1)
+        self.rbf_smooth = _dspin(0.0, 1e6, 1.0, dec=3, step=0.5)
+        self.rbf_k = _ispin(4, 24, 16)
+        frbf.addRow("kernel", self.rbf_kernel); frbf.addRow("epsilon (length)", self.rbf_eps)
+        frbf.addRow("smoothing (nugget)", self.rbf_smooth); frbf.addRow("neighbors k", self.rbf_k)
+        L.addWidget(self.grbf)
+
+        self.gok = QtWidgets.QGroupBox("Ordinary Kriging params")
+        fok = QtWidgets.QFormLayout(self.gok)
+        self.ok_model = QtWidgets.QComboBox(); self.ok_model.addItems(OK_MODELS)
+        self.ok_nugget = _dspin(0.0, 1.0, 0.30, dec=3, step=0.02)
+        self.ok_range = _dspin(0.3, 60.0, 4.5, dec=2, step=0.5)
+        self.ok_k = _ispin(4, 24, 12)
+        fok.addRow("variogram", self.ok_model); fok.addRow("nugget (frac of sill)", self.ok_nugget)
+        fok.addRow("range (px)", self.ok_range); fok.addRow("neighbors k", self.ok_k)
+        L.addWidget(self.gok)
+
+        gdisp = QtWidgets.QGroupBox("Display")
+        fdisp = QtWidgets.QFormLayout(gdisp)
+        self.clip_lo = _dspin(0.0, 49.0, 1.0, dec=1, step=0.5)
+        self.clip_hi = _dspin(51.0, 100.0, 99.5, dec=1, step=0.5)
+        self.show_diff = QtWidgets.QCheckBox("right = kriging − splat")
+        for w in (self.clip_lo, self.clip_hi):
+            w.valueChanged.connect(self._refresh_levels)
+        self.show_diff.stateChanged.connect(self._redraw)
+        fdisp.addRow("clip low %", self.clip_lo); fdisp.addRow("clip high %", self.clip_hi)
+        fdisp.addRow(self.show_diff)
+        L.addWidget(gdisp)
+
+        self.lbl_info = QtWidgets.QLabel("Pick an acquisition and Load.")
+        self.lbl_info.setWordWrap(True); L.addWidget(self.lbl_info)
+        self.btn_save = QtWidgets.QPushButton("Save current kriging recon (TIFF)")
+        self.btn_save.clicked.connect(self._save_clicked); L.addWidget(self.btn_save)
+        L.addStretch(1)
+        splitter.addWidget(left)
+
+        # right: tabs
+        self.tabs = QtWidgets.QTabWidget()
+        tab1 = QtWidgets.QWidget(); T1 = QtWidgets.QVBoxLayout(tab1); T1.setContentsMargins(0, 0, 0, 0)
+        glw = pg.GraphicsLayoutWidget()
+        self.vb_splat = glw.addViewBox(row=0, col=0, lockAspect=True)
+        self.vb_krig = glw.addViewBox(row=0, col=1, lockAspect=True)
+        self.img_splat = pg.ImageItem(); self.vb_splat.addItem(self.img_splat)
+        self.img_krig = pg.ImageItem(); self.vb_krig.addItem(self.img_krig)
+        self.vb_krig.setXLink(self.vb_splat); self.vb_krig.setYLink(self.vb_splat)
+        glw.addLabel("SPLATTING (reference — bars)", row=1, col=0)
+        self.lbl_krig_title = glw.addLabel("KRIGING", row=1, col=1)
+        T1.addWidget(glw)
+        self.tabs.addTab(tab1, "Spatial recon (kriging)")
+        self.tabs.addTab(self._build_preproc_tab(), "Preprocessing (temporal)")
+        splitter.addWidget(self.tabs)
+        splitter.setStretchFactor(0, 0); splitter.setStretchFactor(1, 1)
+        splitter.setSizes([360, 1140])
+
+        for w in (self.rbf_kernel, self.ok_model):
+            w.currentIndexChanged.connect(self._schedule)
+        for w in (self.rbf_eps, self.rbf_smooth, self.rbf_k,
+                  self.ok_nugget, self.ok_range, self.ok_k):
+            w.valueChanged.connect(self._schedule)
+        self._method_changed()
+
+    # ----------------------------------------------------------- handlers ----
+    def _method_changed(self):
+        is_rbf = self.method_combo.currentIndex() == 0
+        self.grbf.setVisible(is_rbf); self.gok.setVisible(not is_rbf)
+        self.lbl_krig_title.setText("RBF KRIGING" if is_rbf else "ORDINARY KRIGING")
+        self._schedule()
+
+    def _browse_raw(self):
+        p, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Select raw ScanImage .tif",
+                                                     "", "TIFF (*.tif *.tiff)")
+        if not p:
+            return
+        self.raw_edit.setText(p)
+        # auto-find splat_params.json next to the tif
+        cand = os.path.join(os.path.dirname(p), "splat_params.json")
+        if os.path.exists(cand):
+            self.params_edit.setText(cand)
+
+    def _browse_params(self):
+        p, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Select splat_params.json",
+                                                     "", "JSON (*.json)")
+        if p:
+            self.params_edit.setText(p)
+
+    def _load_raw(self):
+        raw = self.raw_edit.text().strip()
+        params = self.params_edit.text().strip() or None
+        if not raw or not os.path.exists(raw):
+            QtWidgets.QMessageBox.information(self, "No file", "Browse to a raw .tif first."); return
+        if params is None or not os.path.exists(params):
+            QtWidgets.QMessageBox.warning(self, "No params",
+                "splat_params.json not found next to the tif — pick it with the '…' button.")
+            return
+        dlg = QtWidgets.QProgressDialog("Reading raw tif + building cloud…", None, 0, 0, self)
+        dlg.setWindowTitle("Load raw"); dlg.setCancelButton(None)
+        dlg.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal); dlg.setMinimumDuration(0); dlg.show()
+        QtWidgets.QApplication.processEvents()
+        try:
+            self.cloud = Cloud.from_raw(raw, params, navg=int(self.navg_spin.value()),
+                                        win=int(self.win_spin.value()), kmax=24)
+        except Exception as e:
+            dlg.close()
+            QtWidgets.QMessageBox.critical(self, "Load failed", f"{e}\n\n{traceback.format_exc()}"); return
+        dlg.close()
+        self._after_cloud_loaded()
+
+    def _load_clicked(self):
+        path = self.bundle_combo.currentData()
+        if not path:
+            QtWidgets.QMessageBox.information(self, "No bundles",
+                                             f"No bundle_*.npz found in {DATA_DIR}"); return
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            self.cloud = Cloud.from_bundle(path, kmax=24)
+        except Exception as e:
+            QtWidgets.QApplication.restoreOverrideCursor()
+            QtWidgets.QMessageBox.critical(self, "Load failed", f"{e}\n\n{traceback.format_exc()}"); return
+        QtWidgets.QApplication.restoreOverrideCursor()
+        self._after_cloud_loaded()
+
+    def _after_cloud_loaded(self):
+        self._splat_img = self.cloud.splat()
+        self._set_image(self.img_splat, self.vb_splat, self._splat_img, autorange=True)
+        self.statusBar().showMessage(f"{self.cloud.label}: grid {self.cloud.fy}×{self.cloud.fx}, "
+                                     f"{len(self.cloud.vals)} samples", 6000)
+        self._win = None
+        self._recompute()
+
+    def _schedule(self, *a):
+        if self.cloud is not None:
+            self._recompute_timer.start(250)
+
+    def _recompute(self):
+        if self.cloud is None:
+            return
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            if self.method_combo.currentIndex() == 0:
+                img = self.cloud.rbf(self.rbf_kernel.currentText(), epsilon=float(self.rbf_eps.value()),
+                                     smoothing=float(self.rbf_smooth.value()), k=int(self.rbf_k.value()))
+                desc = (f"RBF {self.rbf_kernel.currentText()} eps={self.rbf_eps.value():g} "
+                        f"nug={self.rbf_smooth.value():g} k={self.rbf_k.value()}")
+            else:
+                sill = float(self.cloud.vals.var()); nug = float(self.ok_nugget.value()) * sill
+                img = self.cloud.ok(self.ok_model.currentText(), nugget=nug, sill=sill,
+                                    rng=float(self.ok_range.value()), k=int(self.ok_k.value()))
+                desc = (f"OK {self.ok_model.currentText()} nug={self.ok_nugget.value():.0%}·sill "
+                        f"range={self.ok_range.value():g}px k={self.ok_k.value()}")
+            self._krig_img = img
+            self.lbl_info.setText(f"{desc}\nsharpness  splat={sharpness(self._splat_img):.1f}  "
+                                  f"kriging={sharpness(img):.1f}  (kriging-to-kriging only)")
+            self._redraw()
+        except Exception as e:
+            self.statusBar().showMessage(f"recompute failed: {e}", 6000)
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+
+    def _redraw(self, *a):
+        if getattr(self, "_krig_img", None) is None:
+            return
+        if self.show_diff.isChecked():
+            d = self._krig_img - self._splat_img; lim = np.percentile(np.abs(d), 99) + 1e-9
+            self.img_krig.setImage(d.T, levels=(-lim, lim))
+        else:
+            self._set_image(self.img_krig, self.vb_krig, self._krig_img)
+        self._refresh_levels()
+
+    def _set_image(self, item, vb, img, autorange=False):
+        lo, hi = np.percentile(img, [self.clip_lo.value(), self.clip_hi.value()])
+        item.setImage(img.T, levels=(lo, hi))
+        if autorange:
+            vb.autoRange()
+
+    def _refresh_levels(self, *a):
+        if getattr(self, "_splat_img", None) is not None:
+            lo, hi = np.percentile(self._splat_img, [self.clip_lo.value(), self.clip_hi.value()])
+            self.img_splat.setImage(self._splat_img.T, levels=(lo, hi))
+        if getattr(self, "_krig_img", None) is not None and not self.show_diff.isChecked():
+            lo, hi = np.percentile(self._krig_img, [self.clip_lo.value(), self.clip_hi.value()])
+            self.img_krig.setImage(self._krig_img.T, levels=(lo, hi))
+
+    def _save_clicked(self):
+        if getattr(self, "_krig_img", None) is None:
+            return
+        import tifffile
+        out = QtWidgets.QFileDialog.getSaveFileName(self, "Save kriging recon",
+                                                    "kriging_tuned.tif", "TIFF (*.tif)")[0]
+        if not out:
+            return
+        tifffile.imwrite(out, self._krig_img.astype(np.float32))
+        self.statusBar().showMessage(f"saved {os.path.abspath(out)}", 8000)
+
+    # ============================ Preprocessing tab ======================== #
+    def _build_preproc_tab(self):
+        w = QtWidgets.QWidget(); V = QtWidgets.QVBoxLayout(w)
+        ctl = QtWidgets.QHBoxLayout()
+        self.pp_build = QtWidgets.QPushButton("Load preview window")
+        self.pp_build.setStyleSheet("QPushButton{background:rgb(46,125,50);color:white;"
+                                    "border-radius:6px;padding:5px;}")
+        self.pp_build.clicked.connect(self._build_window)
+        ctl.addWidget(self.pp_build); ctl.addStretch(1)
+        V.addLayout(ctl)
+
+        tog = QtWidgets.QHBoxLayout()
+        self.cb_notch = QtWidgets.QCheckBox("Notch 60/120/180")
+        self.cb_hp = QtWidgets.QCheckBox("High-pass"); self.hp_cut = _dspin(0.2, 20.0, 2.0, dec=1, step=0.5, w=70)
+        self.cb_dc = QtWidgets.QCheckBox("De-cardio")
+        self.dc_lo = _dspin(0.1, 5.0, 0.8, dec=2, step=0.1, w=65); self.dc_hi = _dspin(1.0, 30.0, 8.0, dec=1, step=0.5, w=65)
+        self.cb_mc = QtWidgets.QCheckBox("Motion-correct")
+        for c in (self.cb_notch, self.cb_hp, self.cb_dc, self.cb_mc):
+            c.stateChanged.connect(self._pp_schedule)
+        for s in (self.hp_cut, self.dc_lo, self.dc_hi):
+            s.valueChanged.connect(self._pp_schedule)
+        tog.addWidget(self.cb_notch); tog.addWidget(self.cb_hp); tog.addWidget(self.hp_cut); tog.addWidget(QtWidgets.QLabel("Hz"))
+        tog.addWidget(self.cb_dc); tog.addWidget(self.dc_lo); tog.addWidget(self.dc_hi); tog.addWidget(QtWidgets.QLabel("Hz band"))
+        tog.addWidget(self.cb_mc); tog.addStretch(1)
+        V.addLayout(tog)
+
+        self.pp_info = QtWidgets.QLabel("Load an acquisition, then 'Load preview window'.")
+        self.pp_info.setWordWrap(True); V.addWidget(self.pp_info)
+
+        glw = pg.GraphicsLayoutWidget()
+        self.vb_d0 = glw.addViewBox(row=0, col=0, lockAspect=True)
+        self.vb_d1 = glw.addViewBox(row=0, col=1, lockAspect=True)
+        self.img_d0 = pg.ImageItem(); self.vb_d0.addItem(self.img_d0)
+        self.img_d1 = pg.ImageItem(); self.vb_d1.addItem(self.img_d1)
+        self.vb_d1.setXLink(self.vb_d0); self.vb_d1.setYLink(self.vb_d0)
+        glw.addLabel("drift map BEFORE", row=1, col=0); glw.addLabel("drift map AFTER", row=1, col=1)
+        self.p_trace = glw.addPlot(row=2, col=0, colspan=2)
+        self.p_trace.setTitle("global-mean trace (before=grey, after=red)"); self.p_trace.showGrid(x=True, y=True, alpha=0.2)
+        self.p_psd = glw.addPlot(row=3, col=0, colspan=2)
+        self.p_psd.setTitle("global-mean PSD (log-log) — watch 60Hz & <2Hz drift")
+        self.p_psd.setLogMode(x=True, y=True); self.p_psd.showGrid(x=True, y=True, alpha=0.2)
+        V.addWidget(glw, 1)
+        return w
+
+    def _build_window(self):
+        if self.cloud is None:
+            QtWidgets.QMessageBox.information(self, "No data", "Load an acquisition first."); return
+        try:
+            self._win = self.cloud.preview_window()
+        except Exception as e:
+            QtWidgets.QMessageBox.critical(self, "No window", str(e)); return
+        self.statusBar().showMessage(f"preview window {self._win.shape}", 4000)
+        self._pp_recompute()
+
+    def _pp_schedule(self, *a):
+        if getattr(self, "_win", None) is not None:
+            QtCore.QTimer.singleShot(250, self._pp_recompute)
+
+    def _pp_recompute(self):
+        if getattr(self, "_win", None) is None:
+            return
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            out, info = B.preprocess(self._win.copy(), fr=FR,
+                                     notch=self.cb_notch.isChecked(),
+                                     hp=self.cb_hp.isChecked(), hp_cut=float(self.hp_cut.value()),
+                                     decardio=self.cb_dc.isChecked(),
+                                     dc_band=(float(self.dc_lo.value()), float(self.dc_hi.value())),
+                                     motion=self.cb_mc.isChecked())
+            d0, d1 = B.drift_map(self._win, FR), B.drift_map(out, FR)
+            self.img_d0.setImage(d0.T); self.img_d1.setImage(d1.T); self.vb_d0.autoRange()
+            g0 = self._win.reshape(self._win.shape[0], -1).mean(1)
+            g1 = out.reshape(out.shape[0], -1).mean(1)
+            t = np.arange(len(g0)) / FR
+            self.p_trace.clear()
+            self.p_trace.plot(t, g0 - g0.mean(), pen=pg.mkPen((150, 150, 150), width=1))
+            self.p_trace.plot(t, g1 - g1.mean(), pen=pg.mkPen((220, 40, 40), width=1))
+            f0, P0 = B.psd(g0, FR); f1, P1 = B.psd(g1, FR)
+            self.p_psd.clear()
+            self.p_psd.plot(f0[1:], P0[1:], pen=pg.mkPen((150, 150, 150), width=1))
+            self.p_psd.plot(f1[1:], P1[1:], pen=pg.mkPen((220, 40, 40), width=1))
+            mc = f"  motion_rms={info['motion_rms_px']:.3f}px" if "motion_rms_px" in info else ""
+            self.pp_info.setText(f"drift-map median  {np.median(d0):.2f} → {np.median(d1):.2f}   "
+                                 f"(lower = less slow drift){mc}   |   grey=before, red=after")
+        except Exception as e:
+            self.statusBar().showMessage(f"preprocess failed: {e}", 6000)
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+
+
+def main():
+    app = QtWidgets.QApplication(sys.argv)
+    pg.setConfigOptions(imageAxisOrder="col-major")
+    win = KrigGui(); win.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()
