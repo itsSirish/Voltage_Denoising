@@ -377,25 +377,36 @@ class KrigGui(QtWidgets.QMainWindow):
         self.pp_info.setWordWrap(True); V.addWidget(self.pp_info)
 
         glw = pg.GraphicsLayoutWidget()
-        self.vb_mean = glw.addViewBox(row=0, col=0, lockAspect=True)
-        self.vb_d0 = glw.addViewBox(row=0, col=1, lockAspect=True)
-        self.vb_d1 = glw.addViewBox(row=0, col=2, lockAspect=True)
-        self.vb_diff = glw.addViewBox(row=0, col=3, lockAspect=True)
-        for vb in (self.vb_mean, self.vb_d0, self.vb_d1, self.vb_diff):
-            vb.invertY(True)                                      # row 0 at top
-        self.img_mean = pg.ImageItem(); self.vb_mean.addItem(self.img_mean)
+        # ROW 0: MEAN image before / after / difference (recomputed live — proves
+        # whether the anatomy changes; on valid data it barely does, by design)
+        self.vb_mb = glw.addViewBox(row=0, col=0, lockAspect=True)
+        self.vb_ma = glw.addViewBox(row=0, col=1, lockAspect=True)
+        self.vb_md = glw.addViewBox(row=0, col=2, lockAspect=True)
+        self.img_mb = pg.ImageItem(); self.vb_mb.addItem(self.img_mb)
+        self.img_ma = pg.ImageItem(); self.vb_ma.addItem(self.img_ma)
+        self.img_md = pg.ImageItem(); self.vb_md.addItem(self.img_md)
+        for vb in (self.vb_ma, self.vb_md):
+            vb.setXLink(self.vb_mb); vb.setYLink(self.vb_mb)
+        glw.addLabel("MEAN image BEFORE", row=1, col=0)
+        glw.addLabel("MEAN image AFTER (shared scale)", row=1, col=1)
+        glw.addLabel("mean change (amplified ×20)", row=1, col=2)
+        # ROW 2: slow-drift before / after / removed (the real temporal effect)
+        self.vb_d0 = glw.addViewBox(row=2, col=0, lockAspect=True)
+        self.vb_d1 = glw.addViewBox(row=2, col=1, lockAspect=True)
+        self.vb_diff = glw.addViewBox(row=2, col=2, lockAspect=True)
         self.img_d0 = pg.ImageItem(); self.vb_d0.addItem(self.img_d0)
         self.img_d1 = pg.ImageItem(); self.vb_d1.addItem(self.img_d1)
         self.img_diff = pg.ImageItem(); self.vb_diff.addItem(self.img_diff)
         for vb in (self.vb_d1, self.vb_diff):
             vb.setXLink(self.vb_d0); vb.setYLink(self.vb_d0)
-        glw.addLabel("mean image (anatomy — fixed ref)", row=1, col=0)
-        glw.addLabel("slow-drift BEFORE", row=1, col=1)
-        glw.addLabel("slow-drift AFTER (shared scale)", row=1, col=2)
-        glw.addLabel("REMOVED (before − after)", row=1, col=3)
-        self.p_trace = glw.addPlot(row=2, col=0, colspan=4)
+        for vb in (self.vb_mb, self.vb_ma, self.vb_md, self.vb_d0, self.vb_d1, self.vb_diff):
+            vb.invertY(True)
+        glw.addLabel("slow-drift BEFORE", row=3, col=0)
+        glw.addLabel("slow-drift AFTER (shared scale)", row=3, col=1)
+        glw.addLabel("REMOVED (before − after)", row=3, col=2)
+        self.p_trace = glw.addPlot(row=4, col=0, colspan=3)
         self.p_trace.setTitle("global-mean trace (before=grey, after=red)"); self.p_trace.showGrid(x=True, y=True, alpha=0.2)
-        self.p_psd = glw.addPlot(row=3, col=0, colspan=4)
+        self.p_psd = glw.addPlot(row=5, col=0, colspan=3)
         self.p_psd.setTitle("global-mean PSD (log-log) — watch 60Hz & <2Hz drift")
         self.p_psd.setLogMode(x=True, y=True); self.p_psd.showGrid(x=True, y=True, alpha=0.2)
         V.addWidget(glw, 1)
@@ -408,9 +419,6 @@ class KrigGui(QtWidgets.QMainWindow):
             self._win = self.cloud.preview_window()
         except Exception as e:
             QtWidgets.QMessageBox.critical(self, "No window", str(e)); return
-        # anatomy reference (the splatting mean image)
-        mlo, mhi = np.percentile(self._splat_img, [1, 99.5])
-        self.img_mean.setImage(self._splat_img.T, levels=(mlo, mhi)); self.vb_mean.autoRange()
         self.statusBar().showMessage(f"preview window {self._win.shape}", 4000)
         self._pp_recompute()
 
@@ -429,12 +437,21 @@ class KrigGui(QtWidgets.QMainWindow):
                                      decardio=self.cb_dc.isChecked(),
                                      dc_band=(float(self.dc_lo.value()), float(self.dc_hi.value())),
                                      motion=self.cb_mc.isChecked())
+            # MEAN image before/after (recomputed) + amplified change
+            mb, ma = self._win.mean(0), out.mean(0)
+            mlev = tuple(np.percentile(mb, [1, 99.5]))
+            self.img_mb.setImage(mb.T, levels=mlev); self.img_ma.setImage(ma.T, levels=mlev)
+            md = (mb - ma) * 20.0                                 # amplify so any change shows
+            dl = float(np.percentile(np.abs(md), 99)) + 1e-9
+            self.img_md.setImage(md.T, levels=(-dl, dl)); self.vb_mb.autoRange()
+            # slow-drift before/after + removed
             d0, d1 = B.drift_map(self._win, FR), B.drift_map(out, FR)
             lev = (float(np.percentile(d0, 2)), float(np.percentile(d0, 99)))  # SHARED scale
             self.img_d0.setImage(d0.T, levels=lev); self.img_d1.setImage(d1.T, levels=lev)
             removed = d0 - d1                                     # bright = drift stripped here
             self.img_diff.setImage(removed.T, levels=(0.0, lev[1]))
             self.vb_d0.autoRange()
+            mean_chg = 100 * float(np.median(np.abs(mb - ma)) / (mb.max() - mb.min() + 1e-9))
             g0 = self._win.reshape(self._win.shape[0], -1).mean(1)
             g1 = out.reshape(out.shape[0], -1).mean(1)
             t = np.arange(len(g0)) / FR
@@ -447,11 +464,11 @@ class KrigGui(QtWidgets.QMainWindow):
             self.p_psd.plot(f1[1:], P1[1:], pen=pg.mkPen((220, 40, 40), width=1))
             mc = f"  ·  motion_rms={info['motion_rms_px']:.3f}px" if "motion_rms_px" in info else ""
             self.pp_info.setText(
-                f"drift map = per-pixel <2 Hz wobble (the flicker); darker = steadier. "
-                f"median {np.median(d0):.2f} → {np.median(d1):.2f} "
-                f"({100*(1-np.median(d1)/max(np.median(d0),1e-6)):.0f}% less drift){mc}.  "
-                f"Trace/PSD below: grey=before, red=after — watch the 60 Hz spike (notch) "
-                f"and the low-Hz left end (high-pass).")
+                f"MEAN image change = {mean_chg:.2f}% (anatomy ~preserved by design — preprocessing "
+                f"cleans the SIGNAL, not the average image; the recon/kriging is what changes the image). "
+                f"Slow-drift removed: median {np.median(d0):.2f}→{np.median(d1):.2f} "
+                f"({100*(1-np.median(d1)/max(np.median(d0),1e-6)):.0f}% less){mc}.  "
+                f"Trace/PSD: grey=before, red=after — 60 Hz spike (notch), low-Hz end (high-pass).")
         except Exception as e:
             self.statusBar().showMessage(f"preprocess failed: {e}", 6000)
         finally:
