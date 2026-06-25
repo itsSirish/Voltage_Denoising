@@ -380,18 +380,22 @@ class KrigGui(QtWidgets.QMainWindow):
         self.vb_mean = glw.addViewBox(row=0, col=0, lockAspect=True)
         self.vb_d0 = glw.addViewBox(row=0, col=1, lockAspect=True)
         self.vb_d1 = glw.addViewBox(row=0, col=2, lockAspect=True)
-        for vb in (self.vb_mean, self.vb_d0, self.vb_d1):
+        self.vb_diff = glw.addViewBox(row=0, col=3, lockAspect=True)
+        for vb in (self.vb_mean, self.vb_d0, self.vb_d1, self.vb_diff):
             vb.invertY(True)                                      # row 0 at top
         self.img_mean = pg.ImageItem(); self.vb_mean.addItem(self.img_mean)
         self.img_d0 = pg.ImageItem(); self.vb_d0.addItem(self.img_d0)
         self.img_d1 = pg.ImageItem(); self.vb_d1.addItem(self.img_d1)
-        self.vb_d1.setXLink(self.vb_d0); self.vb_d1.setYLink(self.vb_d0)
+        self.img_diff = pg.ImageItem(); self.vb_diff.addItem(self.img_diff)
+        for vb in (self.vb_d1, self.vb_diff):
+            vb.setXLink(self.vb_d0); vb.setYLink(self.vb_d0)
         glw.addLabel("mean image (anatomy — fixed ref)", row=1, col=0)
-        glw.addLabel("slow-drift map BEFORE", row=1, col=1)
-        glw.addLabel("slow-drift map AFTER (shared scale)", row=1, col=2)
-        self.p_trace = glw.addPlot(row=2, col=0, colspan=3)
+        glw.addLabel("slow-drift BEFORE", row=1, col=1)
+        glw.addLabel("slow-drift AFTER (shared scale)", row=1, col=2)
+        glw.addLabel("REMOVED (before − after)", row=1, col=3)
+        self.p_trace = glw.addPlot(row=2, col=0, colspan=4)
         self.p_trace.setTitle("global-mean trace (before=grey, after=red)"); self.p_trace.showGrid(x=True, y=True, alpha=0.2)
-        self.p_psd = glw.addPlot(row=3, col=0, colspan=3)
+        self.p_psd = glw.addPlot(row=3, col=0, colspan=4)
         self.p_psd.setTitle("global-mean PSD (log-log) — watch 60Hz & <2Hz drift")
         self.p_psd.setLogMode(x=True, y=True); self.p_psd.showGrid(x=True, y=True, alpha=0.2)
         V.addWidget(glw, 1)
@@ -428,6 +432,8 @@ class KrigGui(QtWidgets.QMainWindow):
             d0, d1 = B.drift_map(self._win, FR), B.drift_map(out, FR)
             lev = (float(np.percentile(d0, 2)), float(np.percentile(d0, 99)))  # SHARED scale
             self.img_d0.setImage(d0.T, levels=lev); self.img_d1.setImage(d1.T, levels=lev)
+            removed = d0 - d1                                     # bright = drift stripped here
+            self.img_diff.setImage(removed.T, levels=(0.0, lev[1]))
             self.vb_d0.autoRange()
             g0 = self._win.reshape(self._win.shape[0], -1).mean(1)
             g1 = out.reshape(out.shape[0], -1).mean(1)
