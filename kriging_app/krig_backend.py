@@ -233,3 +233,24 @@ def psd(trace, fr=440.0):
 
 def sharpness(img):
     return float(ndi.laplace(img.astype(np.float32)).std())
+
+
+def scan_row_band(img, lo_cpp=0.06, hi_cpp=0.14):
+    """Scan-row banding index: peak vertical-frequency power in the splatting
+    scan-row band (~0.1 cyc/px) relative to background. >~2 = visibly banded.
+
+    Measures along the FOV-height axis (rows) and confines the search to the
+    scan-row band [lo_cpp, hi_cpp] cyc/px so it does NOT get fooled by the
+    large-scale anatomy gradient at very low frequency (the auto-peak bug:
+    once kriging removes the 10px band, the dominant freq jumps to ~75px and a
+    naive 'find the tallest peak' index reads HIGH despite a clean image)."""
+    m = np.nan_to_num(np.asarray(img, np.float64))
+    m = m - m.mean()
+    n = m.shape[0]
+    F = np.abs(np.fft.rfft(m, axis=0)).mean(1)
+    freqs = np.fft.rfftfreq(n, d=1.0)                # cycles per pixel
+    bg = np.median(F[freqs >= 0.02]) + 1e-12         # background excludes DC/anatomy
+    band = (freqs >= lo_cpp) & (freqs <= hi_cpp)
+    if not band.any():
+        return 0.0
+    return float(F[band].max() / bg)

@@ -18,7 +18,7 @@ from pyqtgraph.Qt import QtCore, QtWidgets
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import krig_backend as B
-from krig_backend import Cloud, sharpness
+from krig_backend import Cloud, sharpness, scan_row_band
 
 DATA_DIR = os.path.join(HERE, "data")
 RBF_KERNELS = ["thin_plate_spline", "gaussian", "multiquadric", "linear", "cubic", "quintic"]
@@ -310,8 +310,13 @@ class KrigGui(QtWidgets.QMainWindow):
                 desc = (f"OK {self.ok_model.currentText()} nug={self.ok_nugget.value():.0%}·sill "
                         f"range={self.ok_range.value():g}px k={self.ok_k.value()}")
             self._krig_img = img
-            self.lbl_info.setText(f"{desc}\nsharpness  splat={sharpness(self._splat_img):.1f}  "
-                                  f"kriging={sharpness(img):.1f}  (kriging-to-kriging only)")
+            b_splat = scan_row_band(self._splat_img); b_krig = scan_row_band(img)
+            verdict = "CLEAN" if b_krig < 2.0 else "still banded"
+            self.lbl_info.setText(
+                f"{desc}\nsharpness  splat={sharpness(self._splat_img):.1f}  "
+                f"kriging={sharpness(img):.1f}  (kriging-to-kriging only)\n"
+                f"scan-row band  splat={b_splat:.2f}  kriging={b_krig:.2f}  "
+                f"[<2 = clean] → kriging {verdict}")
             self._redraw()
         except Exception as e:
             self.statusBar().showMessage(f"recompute failed: {e}", 6000)
