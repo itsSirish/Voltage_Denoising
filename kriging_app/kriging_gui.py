@@ -108,11 +108,16 @@ class KrigGui(QtWidgets.QMainWindow):
         self.btn_pbrowse.clicked.connect(self._browse_params)
         prow = QtWidgets.QWidget(); pl = QtWidgets.QHBoxLayout(prow); pl.setContentsMargins(0, 0, 0, 0)
         pl.addWidget(self.params_edit, 1); pl.addWidget(self.btn_pbrowse, 0)
-        self.navg_spin = _ispin(20, 2640, 200, w=90)
+        self.navg_spin = _ispin(20, 2640, 1000, w=90)
         self.win_spin = _ispin(64, 2640, 660, w=90)
-        tip = ("Applies ONLY to 'Load raw .tif' — click that button to apply a new value. "
-               "Example bundles are precomputed, so these are ignored for them.")
-        self.navg_spin.setToolTip(tip); self.win_spin.setToolTip(tip)
+        navg_tip = ("Frames averaged into the recon sample VALUES (Avg frames). This is what "
+                    "makes the kriged image clean vs grainy: ~1000+ matches the full-stack mean "
+                    "projection; ~200 is visibly grainy; <100 is noisy. More = cleaner but slower "
+                    "to load. Applies ONLY to 'Load raw .tif' — click that button to apply. "
+                    "Example bundles are precomputed, so this is ignored for them.")
+        win_tip = ("Preview-window length for the Preprocessing tab only (does NOT affect the "
+                   "recon/kriging image). Applies ONLY to 'Load raw .tif'.")
+        self.navg_spin.setToolTip(navg_tip); self.win_spin.setToolTip(win_tip)
         self.navg_spin.setEnabled(False); self.win_spin.setEnabled(False)  # enabled once a raw tif is chosen
         self.raw_edit.textChanged.connect(
             lambda t: (self.navg_spin.setEnabled(bool(t)), self.win_spin.setEnabled(bool(t))))
