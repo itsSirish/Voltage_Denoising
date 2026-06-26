@@ -43,6 +43,9 @@ def main():
     C = Cloud(run_dir, o.acq, pp, navg=o.navg, kmax=24)
     print(f"  cloud points: {len(C.pts)}", flush=True)
 
+    print(f"lab-style per-frame splat mean over navg={o.navg} frames...", flush=True)
+    mean_im = C.splat_window(0, o.navg).mean(0).astype(np.float32)   # = lab _splatted mean
+
     print(f"splatting preview window [{o.win_start},{o.win_start+o.win})...", flush=True)
     win = C.splat_window(o.win_start, o.win)                 # (T,fy,fx) f32
     if o.win_ds > 1:                                          # block-mean downsample
@@ -57,6 +60,7 @@ def main():
         n_y=C.n_y, n_x=C.n_x, up=C.up, fy=C.fy, fx=C.fx,
         sigma_px=np.float32(C.sigma_px), lo=np.float32(C.lo), hi=np.float32(C.hi),
         fr=np.float32(440.0), window=win, win_ds=np.int32(o.win_ds),
+        mean_im=mean_im,
         label=f"{label} {o.run} acq {o.acq}")
     print(f"wrote {out}  ({os.path.getsize(out)/1e6:.1f} MB)  window {win.shape}", flush=True)
 

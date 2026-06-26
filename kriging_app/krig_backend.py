@@ -58,7 +58,9 @@ class Cloud:
         self.label = os.path.basename(raw_tif)
         self.kmax = kmax
         self._build_query(); self._build_knn()
-        self._splat_cache = self._splat()
+        # SPLAT reference = lab-exact per-frame splat average over navg frames (clean, dense
+        # — corr≈1.0 with the lab _splatted mean), NOT the textured single-cloud splat.
+        self._splat_cache = splat_window(raw_tif, P, win_start, navg).mean(0).astype(np.float32)
         return self
 
     @classmethod
@@ -77,7 +79,11 @@ class Cloud:
         self.label = str(z["label"]) if "label" in z.files else path
         self.kmax = kmax
         self._build_query(); self._build_knn()
-        self._splat_cache = self._splat()
+        # the SPLAT reference panel = the lab-exact per-frame splat average if the bundle
+        # carries it (clean, dense, matches the lab _splatted mean); fall back to the old
+        # single-cloud splat (which has scan-row texture/cuts) only for legacy bundles.
+        self._splat_cache = (z["mean_im"].astype(np.float32)
+                             if "mean_im" in z.files else self._splat())
         return self
 
     def _build_query(self):
