@@ -28,12 +28,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", default="run2-1", choices=list(RUNS))
     ap.add_argument("--acq", default="00050")
-    ap.add_argument("--navg", type=int, default=200)
-    ap.add_argument("--kframes", type=int, default=8,
-                    help="anchor frames whose positions are unioned to densify the cloud "
-                         "(1 = old sparse/blocky behaviour; ~8 matches the mean image)")
-    ap.add_argument("--max_pts", type=int, default=900_000,
-                    help="cap on cloud points (bounds bundle + kNN-tree size)")
+    ap.add_argument("--navg", type=int, default=1000,
+                    help="frames averaged into the sample values; ~1000 matches the "
+                         "full-stack mean projection, ~200 is visibly grainy")
     ap.add_argument("--win", type=int, default=96, help="preview window length (frames)")
     ap.add_argument("--win_start", type=int, default=0)
     ap.add_argument("--win_ds", type=int, default=2, help="spatial downsample of window")
@@ -42,9 +39,8 @@ def main():
 
     run_dir, label = RUNS[o.run]
     pp = os.path.join(run_dir, "splat_params.json")
-    print(f"building cloud {o.run} acq {o.acq} (navg={o.navg}, kframes={o.kframes})...", flush=True)
-    C = Cloud(run_dir, o.acq, pp, navg=o.navg, kmax=24,
-              kframes=o.kframes, max_pts=o.max_pts)
+    print(f"building cloud {o.run} acq {o.acq} (navg={o.navg})...", flush=True)
+    C = Cloud(run_dir, o.acq, pp, navg=o.navg, kmax=24)
     print(f"  cloud points: {len(C.pts)}", flush=True)
 
     print(f"splatting preview window [{o.win_start},{o.win_start+o.win})...", flush=True)

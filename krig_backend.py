@@ -72,8 +72,7 @@ def variogram(h, nugget, sill, rng, model="gaussian"):
 class Cloud:
     """Mean sample cloud + cached recon geometry for one acquisition."""
 
-    def __init__(self, run_dir, acq, params_path, navg=200, kmax=24,
-                 kframes=8, max_pts=900_000):
+    def __init__(self, run_dir, acq, params_path, navg=1000, kmax=24):
         self.run_dir, self.acq = run_dir, acq
         P = load_params(params_path)
         self.P = P
@@ -91,34 +90,20 @@ class Cloud:
         # keep scan geometry so we can splat an arbitrary time window later
         self.sm, self.eod_amp_px, self.eod_phase = sm, eod_amp_px, eod_phase
 
-        # DENSE cloud: a single reference frame samples only ~17% of the upsampled
-        # grid (the rest is gaussian-filled → blocky kriging that looks nothing like
-        # the full-stack mean image). The horizontal (u) positions are FIXED by the
-        # scan model, but the vertical (v) EOD spread WANDERS frame-to-frame — exactly
-        # the scan-row-banding axis. So UNION positions from kframes anchors spread
-        # across the window to fill the vertical gaps (coverage ~17%→~67% at k=8), and
-        # attach the window-MEAN value (denoised, fixed sample index) to each anchor's
-        # positions. NOTE: this unions distinct per-frame positions; it does NOT average
-        # positions (that collapses the EOD spread onto scan lines = false bars).
-        T = series.shape[0]
+        # mean cloud: positions from ONE reference frame (averaging per-frame positions
+        # collapses the wandering EOD spread onto scan lines = false bars), VALUES averaged
+        # across the window. The cleanliness of the kriged mean image is dominated by navg
+        # (how many frames are averaged into the values) — navg≈1000 matches the
+        # full-stack mean projections (recon_mean_methods); navg≈200 is visibly grainy.
+        ref = series.shape[0] // 2
+        v, u, _ = positions(series[ref], sm, eod_amp_px, eod_phase)
         asv = None
-        for f in range(T):
+        for f in range(series.shape[0]):
             _, _, s = positions(series[f], sm, eod_amp_px, eod_phase)
             asv = s.astype(np.float64) if asv is None else asv + s
-        mean_vals = (asv / T).ravel()
-        anchors = np.unique(np.linspace(0, T - 1, max(1, int(kframes))).astype(int))
-        vs, us, vl = [], [], []
-        for a in anchors:
-            v, u, _ = positions(series[a], sm, eod_amp_px, eod_phase)
-            vs.append(v.ravel()); us.append(u.ravel()); vl.append(mean_vals)
-        pts = np.column_stack([np.concatenate(vs), np.concatenate(us)]).astype(np.float64)
-        vals = np.concatenate(vl).astype(np.float64)
-        if max_pts and len(pts) > max_pts:                # bound bundle / tree size
-            rng = np.random.default_rng(0)
-            sel = rng.choice(len(pts), int(max_pts), replace=False)
-            pts, vals = pts[sel], vals[sel]
-        self.pts = pts
-        self.vals = vals
+        s = asv / series.shape[0]
+        self.pts = np.column_stack([v.ravel(), u.ravel()]).astype(np.float64)
+        self.vals = s.ravel().astype(np.float64)
         self.lo, self.hi = float(self.vals.min()), float(self.vals.max())
         self.sigma_px = float(P["splatting"]["splat_sigma_px"])
 
