@@ -130,10 +130,15 @@ def _gauss_splat(v, u, s, n_y, n_x, up, fy, fx, sigma_px):
     return ndi.zoom(img, 1.0 / up, order=1)[:fy, :fx]
 
 
-def build_cloud(raw_tif, params_path, navg=200):
-    """-> (pts(N,2), vals(N), n_y,n_x,up,fy,fx, sigma_px). Positions from a reference
-    frame (EOD spread is a per-frame oscillation; averaging positions makes false bars),
-    values averaged across the window to suppress shot noise."""
+def build_cloud(raw_tif, params_path, navg=200, kframes=8, max_pts=900_000):
+    """-> (pts(N,2), vals(N), n_y,n_x,up,fy,fx, sigma_px, P). DENSE cloud: a single
+    reference frame samples only ~17% of the upsampled grid → blocky kriging unlike the
+    full-stack mean image. Horizontal (u) positions are fixed by the scan model, but the
+    vertical (v) EOD spread WANDERS frame-to-frame (the scan-row-banding axis), so we
+    UNION positions from `kframes` anchors spread across the window (coverage ~17%→~67%
+    at k=8) and attach the window-MEAN value (denoised, fixed sample index) to each
+    anchor's positions. Unioning distinct per-frame positions is NOT averaging positions
+    (which would collapse the EOD spread onto scan lines = false bars)."""
     P = load_params(params_path)
     series = read_window(raw_tif, 0, navg)
     dl = P["preprocessing"]["drop_lines"]
@@ -141,15 +146,23 @@ def build_cloud(raw_tif, params_path, navg=200):
         series = series[:, :, dl:, :]
     _, _, n_lines, n_line = series.shape
     sm, n_y, n_x, up, eod_amp_px, eod_phase = build_scan_model(P, n_lines, n_line)
-    ref = series.shape[0] // 2
-    v, u, _ = positions(series[ref], sm, eod_amp_px, eod_phase)
+    T = series.shape[0]
     asv = None
-    for f in range(series.shape[0]):
+    for f in range(T):
         _, _, s = positions(series[f], sm, eod_amp_px, eod_phase)
         asv = s.astype(np.float64) if asv is None else asv + s
-    s = asv / series.shape[0]
-    pts = np.column_stack([v.ravel(), u.ravel()]).astype(np.float64)
-    vals = s.ravel().astype(np.float64)
+    mean_vals = (asv / T).ravel()
+    anchors = np.unique(np.linspace(0, T - 1, max(1, int(kframes))).astype(int))
+    vs, us, vl = [], [], []
+    for a in anchors:
+        v, u, _ = positions(series[a], sm, eod_amp_px, eod_phase)
+        vs.append(v.ravel()); us.append(u.ravel()); vl.append(mean_vals)
+    pts = np.column_stack([np.concatenate(vs), np.concatenate(us)]).astype(np.float64)
+    vals = np.concatenate(vl).astype(np.float64)
+    if max_pts and len(pts) > max_pts:
+        rng = np.random.default_rng(0)
+        sel = rng.choice(len(pts), int(max_pts), replace=False)
+        pts, vals = pts[sel], vals[sel]
     return pts, vals, n_y, n_x, up, n_y // up, n_x // up, float(P["splatting"]["splat_sigma_px"]), P
 
 

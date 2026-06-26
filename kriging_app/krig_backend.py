@@ -36,12 +36,16 @@ class Cloud:
     """Mean sample cloud + cached kNN geometry, loaded from a portable bundle."""
 
     @classmethod
-    def from_raw(cls, raw_tif, params_path, navg=200, win=96, win_start=0, win_ds=2, kmax=24):
+    def from_raw(cls, raw_tif, params_path, navg=200, win=96, win_start=0, win_ds=2, kmax=24,
+                 kframes=8, max_pts=900_000):
         """Build the cloud (+ preview window) straight from a local raw ScanImage .tif
-        + its splat_params.json — the splatgui-style 'Browse' path. Needs geometry.py."""
+        + its splat_params.json — the splatgui-style 'Browse' path. Needs geometry.py.
+        kframes unions positions from that many anchor frames to densify the cloud
+        (1 = old sparse/blocky behaviour; ~8 matches the full-stack mean image)."""
         import os
         from geometry import build_cloud, splat_window
-        pts, vals, n_y, n_x, up, fy, fx, sigma_px, P = build_cloud(raw_tif, params_path, navg)
+        pts, vals, n_y, n_x, up, fy, fx, sigma_px, P = build_cloud(
+            raw_tif, params_path, navg, kframes=kframes, max_pts=max_pts)
         self = cls.__new__(cls)
         self.pts = pts.astype(np.float64); self.vals = vals.astype(np.float64)
         self.n_y, self.n_x, self.up = n_y, n_x, up
