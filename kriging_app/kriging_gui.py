@@ -26,6 +26,11 @@ SCALE_FREE = {"thin_plate_spline", "cubic", "linear", "quintic"}   # ignore epsi
 OK_MODELS = ["gaussian", "exponential", "spherical", "linear"]
 FR = 440.0
 
+BTN_READY = ("QPushButton{background:rgb(33,102,204);color:white;border-radius:6px;"
+             "padding:9px;font-weight:bold;} QPushButton:disabled{background:rgb(150,150,150);}")
+BTN_STALE = ("QPushButton{background:rgb(214,140,0);color:white;border-radius:6px;"
+             "padding:9px;font-weight:bold;}")
+
 
 def _dspin(lo, hi, val, dec=3, step=0.05, w=120):
     s = QtWidgets.QDoubleSpinBox(); s.setRange(lo, hi); s.setDecimals(dec)
@@ -85,8 +90,6 @@ class KrigGui(QtWidgets.QMainWindow):
         self.setWindowTitle("Kriging Reconstruction Tuner (portable)")
         self.resize(1500, 820)
         self.cloud = None
-        self._recompute_timer = QtCore.QTimer(self); self._recompute_timer.setSingleShot(True)
-        self._recompute_timer.timeout.connect(self._recompute)
         self._build_ui()
 
     # ----------------------------------------------------------------- UI ----
@@ -157,8 +160,16 @@ class KrigGui(QtWidgets.QMainWindow):
         self.rbf_eps = LabeledSlider(0.05, 20.0, 1.78, dec=2)
         self.rbf_smooth = LabeledSlider(0.0, 50.0, 1.0, dec=2)
         self.rbf_k = _ispin(4, 24, 16)
-        self.rbf_eps.setToolTip("Only affects gaussian / multiquadric kernels "
-                                "(scale-free kernels ignore epsilon).")
+        self.rbf_kernel.setToolTip("Kernel = the weight-vs-distance shape.\n"
+            "thin_plate_spline / cubic / linear / quintic are SCALE-FREE (ignore epsilon);\n"
+            "gaussian / multiquadric use epsilon as their length-scale.")
+        self.rbf_eps.setToolTip("Epsilon = length-scale of the kernel (≈ the variogram RANGE).\n"
+            "Bigger = narrower bumps = sharper/noisier. Only affects gaussian / multiquadric.")
+        self.rbf_smooth.setToolTip("Smoothing = the kriging NUGGET.\n"
+            "0 = interpolate exactly through the samples (grainy);\n"
+            "larger = denoise / smooth. This is the sharp↔smooth dial.")
+        self.rbf_k.setToolTip("Number of nearest samples used to solve each pixel "
+            "(local neighbourhood). Lower = more local, higher = smoother.")
         self.lbl_eps = QtWidgets.QLabel("epsilon (length)")
         frbf.addRow("kernel", self.rbf_kernel); frbf.addRow(self.lbl_eps, self.rbf_eps)
         frbf.addRow("smoothing (nugget)", self.rbf_smooth); frbf.addRow("neighbors k", self.rbf_k)
@@ -169,11 +180,31 @@ class KrigGui(QtWidgets.QMainWindow):
         fok = QtWidgets.QFormLayout(self.gok)
         self.ok_model = QtWidgets.QComboBox(); self.ok_model.addItems(OK_MODELS)
         self.ok_nugget = LabeledSlider(0.0, 1.0, 0.30, dec=3)
+        self.ok_sill = LabeledSlider(0.1, 5.0, 1.0, dec=2)
         self.ok_range = LabeledSlider(0.3, 40.0, 4.5, dec=2)
         self.ok_k = _ispin(4, 24, 12)
+        self.ok_model.setToolTip("Variogram MODEL = how the correlation falls off with "
+            "distance (gaussian smoothest, exponential rougher, spherical bounded).")
+        self.ok_nugget.setToolTip("Nugget as a FRACTION of the sill = measurement noise.\n"
+            "0 = exact interpolation; higher = more denoising.")
+        self.ok_sill.setToolTip("Sill = total variance, as a multiple of the sample variance.\n"
+            "Scales the whole variogram; 1.0 = use the data variance as-is.")
+        self.ok_range.setToolTip("Range (px) = correlation length. Beyond it, samples are "
+            "treated as ~uncorrelated. Bigger = smoother, more far-reaching weights.")
+        self.ok_k.setToolTip("Number of nearest samples used to solve each pixel.")
         fok.addRow("variogram", self.ok_model); fok.addRow("nugget (frac of sill)", self.ok_nugget)
+        fok.addRow("sill (×variance)", self.ok_sill)
         fok.addRow("range (px)", self.ok_range); fok.addRow("neighbors k", self.ok_k)
         L.addWidget(self.gok)
+
+        # --- MANUAL recompute (no laggy auto-update) ---
+        self.btn_recompute = QtWidgets.QPushButton("↻  Recompute")
+        self.btn_recompute.setStyleSheet(BTN_READY)
+        self.btn_recompute.clicked.connect(self._recompute)
+        L.addWidget(self.btn_recompute)
+        self.lbl_status = QtWidgets.QLabel("Load an acquisition, then click Recompute.")
+        self.lbl_status.setWordWrap(True)
+        L.addWidget(self.lbl_status)
 
         gdisp = QtWidgets.QGroupBox("Display")
         fdisp = QtWidgets.QFormLayout(gdisp)
@@ -214,10 +245,10 @@ class KrigGui(QtWidgets.QMainWindow):
         splitter.setSizes([360, 1140])
 
         for w in (self.rbf_kernel, self.ok_model):
-            w.currentIndexChanged.connect(self._schedule)
+            w.currentIndexChanged.connect(self._mark_stale)
         for w in (self.rbf_eps, self.rbf_smooth, self.rbf_k,
-                  self.ok_nugget, self.ok_range, self.ok_k):
-            w.valueChanged.connect(self._schedule)
+                  self.ok_nugget, self.ok_sill, self.ok_range, self.ok_k):
+            w.valueChanged.connect(self._mark_stale)
         self._update_eps_enabled()
         self._method_changed()
 
@@ -231,7 +262,7 @@ class KrigGui(QtWidgets.QMainWindow):
         is_rbf = self.method_combo.currentIndex() == 0
         self.grbf.setVisible(is_rbf); self.gok.setVisible(not is_rbf)
         self.lbl_krig_title.setText("RBF KRIGING" if is_rbf else "ORDINARY KRIGING")
-        self._schedule()
+        self._mark_stale()
 
     def _browse_raw(self):
         p, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Select raw ScanImage .tif",
@@ -294,14 +325,24 @@ class KrigGui(QtWidgets.QMainWindow):
         self._win = None
         self._recompute()
 
-    def _schedule(self, *a):
+    def _mark_stale(self, *a):
+        """A param changed — flag that the shown image is out of date (no auto-run)."""
         if self.cloud is not None:
-            self._recompute_timer.start(180)
+            self.lbl_status.setText("⚠  parameters changed — click Recompute")
+            self.lbl_status.setStyleSheet("color: rgb(200,120,0);")
+            self.btn_recompute.setStyleSheet(BTN_STALE)
 
     def _recompute(self):
         if self.cloud is None:
+            self.lbl_status.setText("Load an acquisition first.")
             return
-        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        import time
+        # show the "processing" state and force a repaint BEFORE the heavy solve
+        self.btn_recompute.setEnabled(False)
+        self.lbl_status.setText("⏳  Processing…")
+        self.lbl_status.setStyleSheet("color: rgb(30,90,200);")
+        QtWidgets.QApplication.processEvents()
+        t0 = time.time()
         try:
             if self.method_combo.currentIndex() == 0:
                 img = self.cloud.rbf(self.rbf_kernel.currentText(), epsilon=float(self.rbf_eps.value()),
@@ -309,19 +350,27 @@ class KrigGui(QtWidgets.QMainWindow):
                 desc = (f"RBF {self.rbf_kernel.currentText()} eps={self.rbf_eps.value():g} "
                         f"nug={self.rbf_smooth.value():g} k={self.rbf_k.value()}")
             else:
-                sill = float(self.cloud.vals.var()); nug = float(self.ok_nugget.value()) * sill
+                sill = float(self.cloud.vals.var()) * float(self.ok_sill.value())
+                nug = float(self.ok_nugget.value()) * sill
                 img = self.cloud.ok(self.ok_model.currentText(), nugget=nug, sill=sill,
                                     rng=float(self.ok_range.value()), k=int(self.ok_k.value()))
                 desc = (f"OK {self.ok_model.currentText()} nug={self.ok_nugget.value():.0%}·sill "
-                        f"range={self.ok_range.value():g}px k={self.ok_k.value()}")
+                        f"sill={self.ok_sill.value():g}×var range={self.ok_range.value():g}px "
+                        f"k={self.ok_k.value()}")
             self._krig_img = img
+            self._redraw()
+            dt = (time.time() - t0) * 1000
             self.lbl_info.setText(f"{desc}\nsharpness  splat={sharpness(self._splat_img):.1f}  "
                                   f"kriging={sharpness(img):.1f}  (kriging-to-kriging only)")
-            self._redraw()
+            self.lbl_status.setText(f"✓  Done  ({dt:.0f} ms)")
+            self.lbl_status.setStyleSheet("color: rgb(30,140,60);")
         except Exception as e:
+            self.lbl_status.setText(f"✗  failed: {e}")
+            self.lbl_status.setStyleSheet("color: rgb(200,40,40);")
             self.statusBar().showMessage(f"recompute failed: {e}", 6000)
         finally:
-            QtWidgets.QApplication.restoreOverrideCursor()
+            self.btn_recompute.setEnabled(True)
+            self.btn_recompute.setStyleSheet(BTN_READY)
 
     def _redraw(self, *a):
         if getattr(self, "_krig_img", None) is None:
@@ -366,7 +415,10 @@ class KrigGui(QtWidgets.QMainWindow):
         self.pp_build.setStyleSheet("QPushButton{background:rgb(46,125,50);color:white;"
                                     "border-radius:6px;padding:5px;}")
         self.pp_build.clicked.connect(self._build_window)
-        ctl.addWidget(self.pp_build); ctl.addStretch(1)
+        self.pp_apply = QtWidgets.QPushButton("↻  Apply preprocessing")
+        self.pp_apply.setStyleSheet(BTN_READY)
+        self.pp_apply.clicked.connect(self._pp_recompute)
+        ctl.addWidget(self.pp_build); ctl.addWidget(self.pp_apply); ctl.addStretch(1)
         V.addLayout(ctl)
 
         tog = QtWidgets.QHBoxLayout()
@@ -376,9 +428,9 @@ class KrigGui(QtWidgets.QMainWindow):
         self.dc_lo = _dspin(0.1, 5.0, 0.8, dec=2, step=0.1, w=65); self.dc_hi = _dspin(1.0, 30.0, 8.0, dec=1, step=0.5, w=65)
         self.cb_mc = QtWidgets.QCheckBox("Motion-correct")
         for c in (self.cb_notch, self.cb_hp, self.cb_dc, self.cb_mc):
-            c.stateChanged.connect(self._pp_schedule)
+            c.stateChanged.connect(self._pp_mark_stale)
         for s in (self.hp_cut, self.dc_lo, self.dc_hi):
-            s.valueChanged.connect(self._pp_schedule)
+            s.valueChanged.connect(self._pp_mark_stale)
         tog.addWidget(self.cb_notch); tog.addWidget(self.cb_hp); tog.addWidget(self.hp_cut); tog.addWidget(QtWidgets.QLabel("Hz"))
         tog.addWidget(self.cb_dc); tog.addWidget(self.dc_lo); tog.addWidget(self.dc_hi); tog.addWidget(QtWidgets.QLabel("Hz band"))
         tog.addWidget(self.cb_mc); tog.addStretch(1)
@@ -426,14 +478,17 @@ class KrigGui(QtWidgets.QMainWindow):
         self.statusBar().showMessage(f"preview window {self._win.shape}", 4000)
         self._pp_recompute()
 
-    def _pp_schedule(self, *a):
+    def _pp_mark_stale(self, *a):
         if getattr(self, "_win", None) is not None:
-            QtCore.QTimer.singleShot(250, self._pp_recompute)
+            self.pp_info.setText("⚠  settings changed — click 'Apply preprocessing'.")
 
     def _pp_recompute(self):
         if getattr(self, "_win", None) is None:
+            self.pp_info.setText("Click 'Load preview window' first.")
             return
-        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        self.pp_apply.setEnabled(False)
+        self.pp_info.setText("⏳  Processing…")
+        QtWidgets.QApplication.processEvents()
         try:
             out, info = B.preprocess(self._win.copy(), fr=FR,
                                      notch=self.cb_notch.isChecked(),
@@ -470,9 +525,10 @@ class KrigGui(QtWidgets.QMainWindow):
                 f"({100*(1-np.median(d1)/max(np.median(d0),1e-6)):.0f}% less){mc}.  "
                 f"Trace/PSD: grey=before, red=after — 60 Hz spike (notch), low-Hz end (high-pass).")
         except Exception as e:
+            self.pp_info.setText(f"✗  preprocess failed: {e}")
             self.statusBar().showMessage(f"preprocess failed: {e}", 6000)
         finally:
-            QtWidgets.QApplication.restoreOverrideCursor()
+            self.pp_apply.setEnabled(True)
 
 
 def main():
