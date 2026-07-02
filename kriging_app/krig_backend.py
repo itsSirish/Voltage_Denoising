@@ -142,14 +142,19 @@ class Cloud:
         return getattr(self, "v_anchors", None) is not None
 
     def rbf_perframe(self, kernel="thin_plate_spline", epsilon=1.78, smoothing=1.0,
-                     k=16, progress=None):
+                     k=16, post_sigma=0.8, progress=None):
         """SMOOTH per-frame kriging: krige each anchor frame with ITS OWN positions
         (v from self.v_anchors, shared u) and the denoised window-mean values, then
         AVERAGE the images. The single mean cloud (rbf) is grainy because its sample
         positions sit at one EOD phase → fixed gaps; averaging several frames' position
         sets dithers that out → the band-free smooth mean the MIP figures show. Slower
         (~K solves) so it is an on-demand 'final render', not a live-slider path.
-        Falls back to the single-cloud rbf() if no anchors are present."""
+
+        post_sigma>0 applies a light gaussian AFTER averaging: with a finite anchor count
+        the frames sample only K discrete EOD phases, leaving faint medium-scale/scan-row
+        patchiness that the kriging NUGGET cannot remove (it's spatial structure, not
+        per-sample noise); a ~0.8 px blur erases it while keeping the cells. Falls back to
+        the single-cloud rbf() if no anchors are present."""
         if not self.has_perframe():
             return self.rbf(kernel=kernel, epsilon=epsilon, smoothing=smoothing, k=k)
         kw = {} if kernel in {"cubic", "linear", "quintic", "thin_plate_spline"} \
@@ -172,7 +177,10 @@ class Cloud:
             acc += img
             if progress is not None:
                 progress(i + 1, K)
-        return np.clip(acc / K, self.lo, self.hi).astype(np.float32)
+        out = acc / K
+        if post_sigma and post_sigma > 0:
+            out = ndi.gaussian_filter(out, float(post_sigma))
+        return np.clip(out, self.lo, self.hi).astype(np.float32)
 
     def ok(self, model="gaussian", nugget=1.0, sill=None, rng=None, k=12):
         k = int(min(k, self.kmax))

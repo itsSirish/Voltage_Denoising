@@ -227,6 +227,17 @@ class KrigGui(QtWidgets.QMainWindow):
         self.btn_final.clicked.connect(self._final_render)
         self.btn_final.setEnabled(False)
         L.addWidget(self.btn_final)
+        # gaussian post-smoothing for the final render (kills residual scan-row patchiness
+        # that the finite anchor count leaves — the nugget can't remove spatial structure)
+        fs_row = QtWidgets.QWidget(); fsl = QtWidgets.QHBoxLayout(fs_row); fsl.setContentsMargins(0, 0, 0, 0)
+        self.final_smooth = _dspin(0.0, 3.0, 0.8, dec=1, step=0.1, w=70)
+        self.final_smooth.setToolTip(
+            "Gaussian blur (px) applied AFTER the per-frame average in the Final render. ~0.8 "
+            "erases the faint residual scan-row/medium-scale patchiness the finite anchor count "
+            "leaves (the kriging nugget can't — that's spatial structure, not per-sample noise). "
+            "0 = off. Raise it if the smooth render still looks patchy; lower it to keep more detail.")
+        fsl.addWidget(QtWidgets.QLabel("Final smooth (px)")); fsl.addWidget(self.final_smooth); fsl.addStretch(1)
+        L.addWidget(fs_row)
         self.lbl_status = QtWidgets.QLabel("Load an acquisition, then click Recompute.")
         self.lbl_status.setWordWrap(True)
         L.addWidget(self.lbl_status)
@@ -428,13 +439,15 @@ class KrigGui(QtWidgets.QMainWindow):
         try:
             img = self.cloud.rbf_perframe(kernel=kernel, epsilon=float(self.rbf_eps.value()),
                                           smoothing=float(self.rbf_smooth.value()),
-                                          k=int(self.rbf_k.value()), progress=prog)
+                                          k=int(self.rbf_k.value()),
+                                          post_sigma=float(self.final_smooth.value()), progress=prog)
             self._krig_img = img
             self._redraw()
             dt = time.time() - t0
             self.lbl_info.setText(
                 f"per-frame smooth render — {kernel} nug={self.rbf_smooth.value():g} "
-                f"k={self.rbf_k.value()}, K={K} anchors\nsharpness  splat={sharpness(self._splat_img):.1f}  "
+                f"k={self.rbf_k.value()}, K={K} anchors, post-blur={self.final_smooth.value():g}px\n"
+                f"sharpness  splat={sharpness(self._splat_img):.1f}  "
                 f"kriging={sharpness(img):.1f}  (lower = smoother here)")
             self.lbl_status.setText(f"✓  Smooth render done  ({dt:.1f}s, K={K})")
             self.lbl_status.setStyleSheet("color: rgb(30,140,60);")
