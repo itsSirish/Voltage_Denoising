@@ -13,7 +13,7 @@ Run:
 import os, sys, glob, traceback
 import numpy as np
 import pyqtgraph as pg
-from pyqtgraph.Qt import QtCore, QtWidgets
+from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -42,6 +42,16 @@ def _ispin(lo, hi, val, w=120):
 
 
 Signal = getattr(QtCore, "Signal", None) or QtCore.pyqtSignal
+
+
+class SmoothImageItem(pg.ImageItem):
+    """ImageItem that BILINEARLY interpolates when zoomed in, instead of pyqtgraph's
+    default nearest-neighbour hard pixels. Without this a kriged image looks 'blocky'
+    (hard square pixels) the moment you zoom in — the matplotlib MIP figures look smooth
+    only because matplotlib interpolates the display. This makes the GUI match them."""
+    def paint(self, painter, *args):
+        painter.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform, True)
+        super().paint(painter, *args)
 
 
 class LabeledSlider(QtWidgets.QWidget):
@@ -247,8 +257,8 @@ class KrigGui(QtWidgets.QMainWindow):
         self.vb_splat = glw.addViewBox(row=0, col=0, lockAspect=True)
         self.vb_krig = glw.addViewBox(row=0, col=1, lockAspect=True)
         self.vb_splat.invertY(True); self.vb_krig.invertY(True)   # row 0 at top (image convention)
-        self.img_splat = pg.ImageItem(); self.vb_splat.addItem(self.img_splat)
-        self.img_krig = pg.ImageItem(); self.vb_krig.addItem(self.img_krig)
+        self.img_splat = SmoothImageItem(); self.vb_splat.addItem(self.img_splat)
+        self.img_krig = SmoothImageItem(); self.vb_krig.addItem(self.img_krig)
         self.vb_krig.setXLink(self.vb_splat); self.vb_krig.setYLink(self.vb_splat)
         glw.addLabel("SPLATTING (reference — bars)", row=1, col=0)
         self.lbl_krig_title = glw.addLabel("KRIGING", row=1, col=1)
@@ -509,10 +519,10 @@ class KrigGui(QtWidgets.QMainWindow):
         self.vb_d0 = glw.addViewBox(row=0, col=1, lockAspect=True)
         self.vb_d1 = glw.addViewBox(row=0, col=2, lockAspect=True)
         self.vb_diff = glw.addViewBox(row=0, col=3, lockAspect=True)
-        self.img_mean = pg.ImageItem(); self.vb_mean.addItem(self.img_mean)
-        self.img_d0 = pg.ImageItem(); self.vb_d0.addItem(self.img_d0)
-        self.img_d1 = pg.ImageItem(); self.vb_d1.addItem(self.img_d1)
-        self.img_diff = pg.ImageItem(); self.vb_diff.addItem(self.img_diff)
+        self.img_mean = SmoothImageItem(); self.vb_mean.addItem(self.img_mean)
+        self.img_d0 = SmoothImageItem(); self.vb_d0.addItem(self.img_d0)
+        self.img_d1 = SmoothImageItem(); self.vb_d1.addItem(self.img_d1)
+        self.img_diff = SmoothImageItem(); self.vb_diff.addItem(self.img_diff)
         for vb in (self.vb_d1, self.vb_diff):
             vb.setXLink(self.vb_d0); vb.setYLink(self.vb_d0)
         for vb in (self.vb_mean, self.vb_d0, self.vb_d1, self.vb_diff):
