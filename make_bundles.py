@@ -10,6 +10,22 @@ USAGE:
 import argparse, os
 import numpy as np
 from krig_backend import Cloud   # raw-capable (this dir, imports lab geometry)
+from recon_kernels import read_window, positions   # same primitives the cloud is built from
+
+
+def anchor_v(C, kframes=12):
+    """(K,N) per-frame VERTICAL sample positions for `kframes` anchor frames spread
+    across the navg window. u is fixed by the scan model (frame-invariant) so only v is
+    baked; the portable GUI pairs each row with the cloud's shared u (= pts[:,1]) and
+    kriges+averages them for the smooth per-frame render. Matches geometry.build_cloud."""
+    series = read_window(C.raw, 0, C.navg)
+    if C.dl > 0:
+        series = series[:, :, C.dl:, :]
+    nfr = series.shape[0]
+    anchors = np.linspace(0, nfr - 1, int(kframes)).astype(int)
+    V = [positions(series[f], C.sm, C.eod_amp_px, C.eod_phase)[0].ravel().astype(np.float32)
+         for f in anchors]
+    return np.stack(V)
 
 DRIVE = "/scratch/vsp7230/Voltage_Denoising/DRIVE"
 ROOT = "/scratch/vsp7230/Voltage_Denoising"
@@ -34,6 +50,9 @@ def main():
     ap.add_argument("--win", type=int, default=96, help="preview window length (frames)")
     ap.add_argument("--win_start", type=int, default=0)
     ap.add_argument("--win_ds", type=int, default=2, help="spatial downsample of window")
+    ap.add_argument("--kframes", type=int, default=12,
+                    help="anchor frames whose positions are baked for the smooth "
+                         "per-frame render (K≈12 → band-free; K=1 is the grainy single cloud)")
     o = ap.parse_args()
     os.makedirs(OUT_DIR, exist_ok=True)
 
@@ -42,6 +61,10 @@ def main():
     print(f"building cloud {o.run} acq {o.acq} (navg={o.navg})...", flush=True)
     C = Cloud(run_dir, o.acq, pp, navg=o.navg, kmax=24)
     print(f"  cloud points: {len(C.pts)}", flush=True)
+
+    print(f"baking {o.kframes} anchor-frame positions for the smooth per-frame render...", flush=True)
+    v_anchors = anchor_v(C, o.kframes)                      # (K,N) float32
+    print(f"  v_anchors: {v_anchors.shape}", flush=True)
 
     print(f"lab-style per-frame splat mean over navg={o.navg} frames...", flush=True)
     mean_im = C.splat_window(0, o.navg).mean(0).astype(np.float32)   # = lab _splatted mean
@@ -60,7 +83,7 @@ def main():
         n_y=C.n_y, n_x=C.n_x, up=C.up, fy=C.fy, fx=C.fx,
         sigma_px=np.float32(C.sigma_px), lo=np.float32(C.lo), hi=np.float32(C.hi),
         fr=np.float32(440.0), window=win, win_ds=np.int32(o.win_ds),
-        mean_im=mean_im,
+        mean_im=mean_im, v_anchors=v_anchors,
         label=f"{label} {o.run} acq {o.acq}")
     print(f"wrote {out}  ({os.path.getsize(out)/1e6:.1f} MB)  window {win.shape}", flush=True)
 

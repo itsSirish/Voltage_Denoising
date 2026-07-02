@@ -130,12 +130,19 @@ def _gauss_splat(v, u, s, n_y, n_x, up, fy, fx, sigma_px):
     return ndi.zoom(img, 1.0 / up, order=1)[:fy, :fx]
 
 
-def build_cloud(raw_tif, params_path, navg=1000):
-    """-> (pts(N,2), vals(N), n_y,n_x,up,fy,fx, sigma_px, P). Positions from a reference
-    frame (averaging per-frame positions collapses the wandering EOD spread onto scan
-    lines = false bars), values averaged across `navg` frames to suppress shot noise.
-    Cleanliness of the kriged mean image is dominated by navg: navg≈1000 matches the
-    full-stack mean projection; navg≈200 is visibly grainy."""
+def build_cloud(raw_tif, params_path, navg=1000, kframes=12):
+    """-> (pts(N,2), vals(N), n_y,n_x,up,fy,fx, sigma_px, P, v_anchors(K,N)). Positions
+    from a reference frame (averaging per-frame positions collapses the wandering EOD
+    spread onto scan lines = false bars), values averaged across `navg` frames to
+    suppress shot noise. Cleanliness of the kriged mean image is dominated by navg:
+    navg≈1000 matches the full-stack mean projection; navg≈200 is visibly grainy.
+
+    v_anchors = the VERTICAL (EOD) sample positions of `kframes` anchor frames spread
+    across the window. The horizontal u is fixed by the scan model (frame-invariant), so
+    only v is returned; pair each row with the cloud's shared u (= pts[:,1]). These let a
+    consumer krige each anchor frame's own positions and AVERAGE the images (per-frame
+    kriging) to get the smooth, band-free mean the lab per-frame splat produces — the
+    single frozen cloud alone is grainy because its positions sit at one EOD phase."""
     P = load_params(params_path)
     series = read_window(raw_tif, 0, navg)
     dl = P["preprocessing"]["drop_lines"]
@@ -143,16 +150,25 @@ def build_cloud(raw_tif, params_path, navg=1000):
         series = series[:, :, dl:, :]
     _, _, n_lines, n_line = series.shape
     sm, n_y, n_x, up, eod_amp_px, eod_phase = build_scan_model(P, n_lines, n_line)
-    ref = series.shape[0] // 2
-    v, u, _ = positions(series[ref], sm, eod_amp_px, eod_phase)
+    nfr = series.shape[0]
+    ref = nfr // 2
+    anchors = set(np.linspace(0, nfr - 1, int(kframes)).astype(int).tolist())
+    v_ref = u_ref = None
+    v_anchor = {}
     asv = None
-    for f in range(series.shape[0]):
-        _, _, s = positions(series[f], sm, eod_amp_px, eod_phase)
+    for f in range(nfr):
+        v, u, s = positions(series[f], sm, eod_amp_px, eod_phase)
         asv = s.astype(np.float64) if asv is None else asv + s
-    s = asv / series.shape[0]
-    pts = np.column_stack([v.ravel(), u.ravel()]).astype(np.float64)
+        if f == ref:
+            v_ref, u_ref = v, u
+        if f in anchors:
+            v_anchor[f] = v.ravel().astype(np.float32)
+    s = asv / nfr
+    pts = np.column_stack([v_ref.ravel(), u_ref.ravel()]).astype(np.float64)
     vals = s.ravel().astype(np.float64)
-    return pts, vals, n_y, n_x, up, n_y // up, n_x // up, float(P["splatting"]["splat_sigma_px"]), P
+    v_anchors = np.stack([v_anchor[f] for f in sorted(v_anchor)])   # (K, N) float32
+    return (pts, vals, n_y, n_x, up, n_y // up, n_x // up,
+            float(P["splatting"]["splat_sigma_px"]), P, v_anchors)
 
 
 def splat_window(raw_tif, P, start, n):

@@ -42,9 +42,10 @@ class Cloud:
         navg = frames averaged into the values; ≈1000 matches the full-stack mean image."""
         import os
         from geometry import build_cloud, splat_window
-        pts, vals, n_y, n_x, up, fy, fx, sigma_px, P = build_cloud(raw_tif, params_path, navg)
+        pts, vals, n_y, n_x, up, fy, fx, sigma_px, P, v_anchors = build_cloud(raw_tif, params_path, navg)
         self = cls.__new__(cls)
         self.pts = pts.astype(np.float64); self.vals = vals.astype(np.float64)
+        self.v_anchors = v_anchors.astype(np.float64)   # (K,N) per-frame vertical positions
         self.n_y, self.n_x, self.up = n_y, n_x, up
         self.fy, self.fx = fy, fx
         self.sigma_px = float(sigma_px)
@@ -69,6 +70,8 @@ class Cloud:
         self = cls.__new__(cls)
         self.pts = z["pts"].astype(np.float64)
         self.vals = z["vals"].astype(np.float64)
+        # per-frame vertical positions for the smooth per-frame render (None on legacy bundles)
+        self.v_anchors = z["v_anchors"].astype(np.float64) if "v_anchors" in z.files else None
         self.n_y, self.n_x, self.up = int(z["n_y"]), int(z["n_x"]), int(z["up"])
         self.fy, self.fx = int(z["fy"]), int(z["fx"])
         self.sigma_px = float(z["sigma_px"])
@@ -132,6 +135,44 @@ class Cloud:
         if img is None:
             img = np.full((self.fy, self.fx), self.vals.mean(), np.float32)
         return np.clip(img, self.lo, self.hi).astype(np.float32)
+
+    def has_perframe(self):
+        """True if this cloud carries the per-frame anchor positions needed for the
+        smooth render (all raw-loaded clouds; bundles baked by a recent make_bundles)."""
+        return getattr(self, "v_anchors", None) is not None
+
+    def rbf_perframe(self, kernel="thin_plate_spline", epsilon=1.78, smoothing=1.0,
+                     k=16, progress=None):
+        """SMOOTH per-frame kriging: krige each anchor frame with ITS OWN positions
+        (v from self.v_anchors, shared u) and the denoised window-mean values, then
+        AVERAGE the images. The single mean cloud (rbf) is grainy because its sample
+        positions sit at one EOD phase → fixed gaps; averaging several frames' position
+        sets dithers that out → the band-free smooth mean the MIP figures show. Slower
+        (~K solves) so it is an on-demand 'final render', not a live-slider path.
+        Falls back to the single-cloud rbf() if no anchors are present."""
+        if not self.has_perframe():
+            return self.rbf(kernel=kernel, epsilon=epsilon, smoothing=smoothing, k=k)
+        kw = {} if kernel in {"cubic", "linear", "quintic", "thin_plate_spline"} \
+            else {"epsilon": float(epsilon)}
+        u = self.pts[:, 1]
+        acc = np.zeros((self.fy, self.fx), np.float64)
+        K = len(self.v_anchors)
+        for i, v in enumerate(self.v_anchors):
+            pts = np.column_stack([v, u])
+            img = None
+            for nug in (float(smoothing), max(float(smoothing), 1e-3), 1e-2, 1e-1, 1.0):
+                try:
+                    r = RBFInterpolator(pts, self.vals, neighbors=int(k),
+                                        kernel=kernel, smoothing=nug, **kw)
+                    img = r(self.query).reshape(self.fy, self.fx); break
+                except np.linalg.LinAlgError:
+                    continue
+            if img is None:
+                img = np.full((self.fy, self.fx), self.vals.mean(), np.float64)
+            acc += img
+            if progress is not None:
+                progress(i + 1, K)
+        return np.clip(acc / K, self.lo, self.hi).astype(np.float32)
 
     def ok(self, model="gaussian", nugget=1.0, sill=None, rng=None, k=12):
         k = int(min(k, self.kmax))
