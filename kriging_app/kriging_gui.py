@@ -166,7 +166,11 @@ class KrigGui(QtWidgets.QMainWindow):
         self.grbf = QtWidgets.QGroupBox("RBF kriging params")
         frbf = QtWidgets.QFormLayout(self.grbf)
         self.rbf_kernel = QtWidgets.QComboBox(); self.rbf_kernel.addItems(RBF_KERNELS)
-        self.rbf_kernel.setCurrentText("thin_plate_spline")
+        # gaussian eps=1.78 is the lab "trained-pipeline kriging" (recon_mean_methods'
+        # krige_g) — a WIDE smoothing kernel = the smooth reference look. thin_plate_spline
+        # interpolates exactly through every scattered sample → grainy/blocky where the
+        # cloud is sparse (that was the long-standing "blocky GUI" bug).
+        self.rbf_kernel.setCurrentText("gaussian")
         self.rbf_eps = LabeledSlider(0.05, 20.0, 1.78, dec=2)
         self.rbf_smooth = LabeledSlider(0.0, 50.0, 1.0, dec=2)
         self.rbf_k = _ispin(4, 24, 16)

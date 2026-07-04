@@ -121,7 +121,7 @@ class Cloud:
     def splat(self):
         return self._splat_cache
 
-    def rbf(self, kernel="thin_plate_spline", epsilon=0.5, smoothing=0.0, k=16):
+    def rbf(self, kernel="gaussian", epsilon=1.78, smoothing=1.0, k=16):
         kw = {} if kernel in {"cubic", "linear", "quintic", "thin_plate_spline"} \
             else {"epsilon": float(epsilon)}
         img = None
@@ -141,7 +141,7 @@ class Cloud:
         smooth render (all raw-loaded clouds; bundles baked by a recent make_bundles)."""
         return getattr(self, "v_anchors", None) is not None
 
-    def rbf_perframe(self, kernel="thin_plate_spline", epsilon=1.78, smoothing=1.0,
+    def rbf_perframe(self, kernel="gaussian", epsilon=1.78, smoothing=1.0,
                      k=16, post_sigma=0.8, progress=None):
         """SMOOTH per-frame kriging: krige each anchor frame with ITS OWN positions
         (v from self.v_anchors, shared u) and the denoised window-mean values, then
