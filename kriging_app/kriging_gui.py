@@ -217,30 +217,31 @@ class KrigGui(QtWidgets.QMainWindow):
         self.btn_recompute.clicked.connect(self._recompute)
         L.addWidget(self.btn_recompute)
         # --- smooth per-frame render (on-demand; matches the MIP mean images) ---
-        self.btn_final = QtWidgets.QPushButton("✨  Final render (smooth, per-frame)")
+        self.btn_final = QtWidgets.QPushButton("✨  Final render (smooth, per-frame from raw)")
         self.btn_final.setStyleSheet(
             "QPushButton{background:rgb(120,60,180);color:white;border-radius:6px;"
             "padding:9px;font-weight:bold;} QPushButton:disabled{background:rgb(150,150,150);}")
         self.btn_final.setToolTip(
-            "Kriges EACH baked anchor frame with its own sample positions and AVERAGES the "
-            "images — the single live cloud is grainy because its positions sit at one EOD "
-            "phase; averaging frames dithers that out → the smooth, band-free mean the MIP "
-            "figures show. Uses the RBF kernel/smoothing/k above. Slow (~15-25 s, several "
-            "solves) so it's on-demand, not live. Needs a bundle with baked anchors or a raw "
-            "load; greyed out otherwise.")
+            "Reference-quality render: reconstructs EACH of 'Final render frames' raw frames "
+            "from its own sample positions AND values (with the current method + params), then "
+            "averages the images — the live single cloud is grainy because its positions sit at "
+            "one EOD phase; averaging frames washes that out → the smooth mean the MIP figures "
+            "show. Works for both RBF and Ordinary Kriging. Slow (several solves) so it's "
+            "on-demand, not live. Needs a raw .tif load — greyed out for example bundles.")
         self.btn_final.clicked.connect(self._final_render)
         self.btn_final.setEnabled(False)
         L.addWidget(self.btn_final)
-        # gaussian post-smoothing for the final render (kills residual scan-row patchiness
-        # that the finite anchor count leaves — the nugget can't remove spatial structure)
+        # how many raw frames the smooth per-frame render reconstructs and averages
         fs_row = QtWidgets.QWidget(); fsl = QtWidgets.QHBoxLayout(fs_row); fsl.setContentsMargins(0, 0, 0, 0)
-        self.final_smooth = _dspin(0.0, 3.0, 0.8, dec=1, step=0.1, w=70)
-        self.final_smooth.setToolTip(
-            "Gaussian blur (px) applied AFTER the per-frame average in the Final render. ~0.8 "
-            "erases the faint residual scan-row/medium-scale patchiness the finite anchor count "
-            "leaves (the kriging nugget can't — that's spatial structure, not per-sample noise). "
-            "0 = off. Raise it if the smooth render still looks patchy; lower it to keep more detail.")
-        fsl.addWidget(QtWidgets.QLabel("Final smooth (px)")); fsl.addWidget(self.final_smooth); fsl.addStretch(1)
+        self.final_frames = _ispin(8, 500, 100, w=70)
+        self.final_frames.setToolTip(
+            "How many raw frames the smooth 'Final render' reconstructs and averages. Each frame "
+            "is kriged from its OWN sample positions AND values, then the images are averaged — "
+            "the reference recipe (identical to the standalone recon scripts). More frames = "
+            "cleaner but slower (~0.3-2 s/frame depending on method). 100 matches the reference; "
+            "at matched frames it looks the same as the instant single-cloud Recompute, so this "
+            "button is mainly for exact-recipe parity. Needs a raw .tif load (bundles have none).")
+        fsl.addWidget(QtWidgets.QLabel("Final render frames")); fsl.addWidget(self.final_frames); fsl.addStretch(1)
         L.addWidget(fs_row)
         self.lbl_status = QtWidgets.QLabel("Load an acquisition, then click Recompute.")
         self.lbl_status.setWordWrap(True)
@@ -362,12 +363,11 @@ class KrigGui(QtWidgets.QMainWindow):
         self._set_image(self.img_splat, self.vb_splat, self._splat_img, autorange=True)
         self.statusBar().showMessage(f"{self.cloud.label}: grid {self.cloud.fy}×{self.cloud.fx}, "
                                      f"{len(self.cloud.vals)} samples", 6000)
-        has_pf = self.cloud.has_perframe()
-        self.btn_final.setEnabled(has_pf)
-        self.btn_final.setToolTip(self.btn_final.toolTip() if has_pf else
-                                  "This bundle has no baked anchor frames — rebuild it with "
-                                  "make_bundles.py (--kframes) or load a raw .tif to enable the "
-                                  "smooth per-frame render.")
+        has_raw = self.cloud.has_raw()
+        self.btn_final.setEnabled(has_raw)
+        if not has_raw:
+            self.btn_final.setToolTip("Example bundles carry no raw frames — load a raw .tif "
+                                      "(Browse…) to enable the smooth per-frame render.")
         self._win = None
         self._recompute()
 
@@ -419,15 +419,16 @@ class KrigGui(QtWidgets.QMainWindow):
             self.btn_recompute.setStyleSheet(BTN_READY)
 
     def _final_render(self):
-        """Smooth per-frame kriging (krige each anchor frame, average). On-demand: it's
-        several solves, so it runs behind a progress dialog rather than on a slider."""
-        if self.cloud is None or not self.cloud.has_perframe():
+        """Smooth reference-quality render: reconstruct each of N raw frames from its own
+        positions+values with the current method, average the images. On-demand (several
+        solves) so it runs behind a progress dialog rather than on a slider."""
+        if self.cloud is None or not self.cloud.has_raw():
             return
         import time
-        kernel = self.rbf_kernel.currentText()
-        K = len(self.cloud.v_anchors)
+        is_rbf = self.method_combo.currentIndex() == 0
+        N = int(self.final_frames.value())
         dlg = QtWidgets.QProgressDialog(
-            f"Rendering smooth per-frame kriging ({K} anchor frames)…", None, 0, K, self)
+            f"Rendering smooth per-frame recon ({N} frames)…", None, 0, N, self)
         dlg.setWindowTitle("Final render"); dlg.setCancelButton(None)
         dlg.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
         dlg.setMinimumDuration(0); dlg.show()
@@ -441,19 +442,32 @@ class KrigGui(QtWidgets.QMainWindow):
         QtWidgets.QApplication.processEvents()
         t0 = time.time()
         try:
-            img = self.cloud.rbf_perframe(kernel=kernel, epsilon=float(self.rbf_eps.value()),
-                                          smoothing=float(self.rbf_smooth.value()),
-                                          k=int(self.rbf_k.value()),
-                                          post_sigma=float(self.final_smooth.value()), progress=prog)
+            if is_rbf:
+                kernel = self.rbf_kernel.currentText()
+                img = self.cloud.perframe_from_raw(
+                    "rbf", nframes=N, progress=prog, kernel=kernel,
+                    epsilon=float(self.rbf_eps.value()), smoothing=float(self.rbf_smooth.value()),
+                    k=int(self.rbf_k.value()))
+                desc = (f"per-frame RBF {kernel} eps={self.rbf_eps.value():g} "
+                        f"nug={self.rbf_smooth.value():g} k={self.rbf_k.value()}")
+            else:
+                sill = float(self.cloud.vals.var()) * float(self.ok_sill.value())
+                nug = float(self.ok_nugget.value()) * sill
+                img = self.cloud.perframe_from_raw(
+                    "ok", nframes=N, progress=prog, model=self.ok_model.currentText(),
+                    nugget=nug, sill=sill, rng=float(self.ok_range.value()),
+                    k=int(self.ok_k.value()))
+                desc = (f"per-frame OK {self.ok_model.currentText()} "
+                        f"nug={self.ok_nugget.value():.0%}·sill range={self.ok_range.value():g}px "
+                        f"k={self.ok_k.value()}")
             self._krig_img = img
             self._redraw()
             dt = time.time() - t0
             self.lbl_info.setText(
-                f"per-frame smooth render — {kernel} nug={self.rbf_smooth.value():g} "
-                f"k={self.rbf_k.value()}, K={K} anchors, post-blur={self.final_smooth.value():g}px\n"
+                f"{desc}\nsmooth per-frame render over {N} frames  ·  "
                 f"sharpness  splat={sharpness(self._splat_img):.1f}  "
-                f"kriging={sharpness(img):.1f}  (lower = smoother here)")
-            self.lbl_status.setText(f"✓  Smooth render done  ({dt:.1f}s, K={K})")
+                f"recon={sharpness(img):.1f}  (lower = smoother)")
+            self.lbl_status.setText(f"✓  Smooth render done  ({dt:.1f}s, {N} frames)")
             self.lbl_status.setStyleSheet("color: rgb(30,140,60);")
         except Exception as e:
             self.lbl_status.setText(f"✗  render failed: {e}")

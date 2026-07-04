@@ -57,6 +57,8 @@ class Cloud:
             win_stk = win_stk[:, :H2 * f, :W2 * f].reshape(T, H2, f, W2, f).mean((2, 4)).astype(np.float32)
         self.window = win_stk; self.win_ds = win_ds
         self.label = os.path.basename(raw_tif)
+        # keep the raw source so the smooth per-frame render can re-read frames on demand
+        self.raw_tif = raw_tif; self.params = params_path; self._P = P; self.navg = navg
         self.kmax = kmax
         self._build_query(); self._build_knn()
         # SPLAT reference = lab-exact per-frame splat average over navg frames (clean, dense
@@ -80,6 +82,8 @@ class Cloud:
         self.window = z["window"].astype(np.float32) if "window" in z.files else None
         self.win_ds = int(z["win_ds"]) if "win_ds" in z.files else 1
         self.label = str(z["label"]) if "label" in z.files else path
+        # bundles carry no raw frames -> the smooth per-frame render is unavailable
+        self.raw_tif = None; self.params = None; self._P = None; self.navg = None
         self.kmax = kmax
         self._build_query(); self._build_knn()
         # the SPLAT reference panel = the lab-exact per-frame splat average if the bundle
@@ -203,6 +207,78 @@ class Cloud:
             A[:, di, di] += 1e-3; w = np.linalg.solve(A, b)[:, :, 0]
         est = (w[:, :k] * vnb).sum(1)
         return np.clip(est.reshape(self.fy, self.fx), self.lo, self.hi).astype(np.float32)
+
+    # --- smooth per-frame render (reference quality, needs the raw tif) --------
+    def has_raw(self):
+        """True if this cloud was built from a raw .tif, so the smooth per-frame render
+        can re-read frames. Bundles carry no raw frames -> False."""
+        return getattr(self, "raw_tif", None) is not None
+
+    def _rbf_pts(self, pts, val, kernel="gaussian", epsilon=1.78, smoothing=1.0, k=16):
+        """RBF-krige ONE frame's cloud (pts, val) onto the recon grid."""
+        kw = {} if kernel in {"cubic", "linear", "quintic", "thin_plate_spline"} \
+            else {"epsilon": float(epsilon)}
+        r = RBFInterpolator(pts, val, neighbors=min(int(k), len(val)),
+                            kernel=kernel, smoothing=float(smoothing), **kw)
+        return r(self.query).reshape(self.fy, self.fx)
+
+    def _ok_pts(self, pts, val, model="gaussian", nugget=1.0, sill=None, rng=None, k=12):
+        """Local ordinary-kriging of ONE frame's cloud (pts, val) onto the recon grid."""
+        if sill is None:
+            sill = float(val.var())
+        if rng is None:
+            rng = 1.5 * self.up
+        k = int(min(k, len(pts)))
+        d0, idx = cKDTree(pts).query(self.query, k=k)
+        if k == 1:                                        # scipy squeezes the neighbour axis
+            d0, idx = d0[:, None], idx[:, None]
+        nb = pts[idx]; vnb = val[idx]
+        diff = nb[:, :, None, :] - nb[:, None, :, :]
+        D = np.sqrt((diff * diff).sum(-1))
+        Q = D.shape[0]; di = np.arange(k)
+        G = variogram(D, nugget, sill, rng, model); G[:, di, di] = 0.0
+        g0 = variogram(d0, nugget, sill, rng, model)
+        A = np.empty((Q, k + 1, k + 1), np.float64)
+        A[:, :k, :k] = G; A[:, :k, k] = 1.0; A[:, k, :k] = 1.0; A[:, k, k] = 0.0
+        b = np.empty((Q, k + 1, 1), np.float64); b[:, :k, 0] = g0; b[:, k, 0] = 1.0
+        A[:, di, di] += 1e-9
+        try:
+            w = np.linalg.solve(A, b)[:, :, 0]
+        except np.linalg.LinAlgError:
+            A[:, di, di] += 1e-3; w = np.linalg.solve(A, b)[:, :, 0]
+        return (w[:, :k] * vnb).sum(1).reshape(self.fy, self.fx)
+
+    def perframe_from_raw(self, which="rbf", nframes=48, progress=None, **kw):
+        """SMOOTH reference-quality recon straight from the raw tif: reconstruct EACH of
+        `nframes` frames from its OWN sample positions AND values, then average the images.
+        which='rbf' (kernel/epsilon/smoothing/k) or 'ok' (model/nugget/sill/rng/k).
+
+        Each frame's EOD phase differs, so averaging the per-frame images washes out the
+        scan-row sampling pattern that a single frozen cloud bakes in. Because it uses each
+        frame's OWN values (not one shared mean vector over a few anchor positions) it does
+        NOT leave a checkerboard. Identical recipe to the standalone recon_reference scripts.
+        Needs a raw load (bundles carry no frames -> raises)."""
+        if not self.has_raw():
+            raise RuntimeError("per-frame render needs a raw .tif load (bundle has no frames)")
+        from geometry import read_window, build_scan_model, positions
+        P = self._P
+        series = read_window(self.raw_tif, 0, int(nframes))
+        dl = P["preprocessing"]["drop_lines"]
+        if dl > 0:
+            series = series[:, :, dl:, :]
+        _, _, n_lines, n_line = series.shape
+        sm, n_y, n_x, up, amp, phase = build_scan_model(P, n_lines, n_line)
+        acc = np.zeros((self.fy, self.fx), np.float64)
+        N = len(series)
+        for f in range(N):
+            v, u, s = positions(series[f], sm, amp, phase)
+            pts = np.column_stack([v.ravel(), u.ravel()]).astype(np.float64)
+            val = s.ravel().astype(np.float64)
+            acc += (self._rbf_pts(pts, val, **kw) if which == "rbf"
+                    else self._ok_pts(pts, val, **kw))
+            if progress is not None:
+                progress(f + 1, N)
+        return np.clip(acc / N, self.lo, self.hi).astype(np.float32)
 
     def preview_window(self):
         """The shipped splatted preview window (T,h,w) for the preprocessing tab."""
