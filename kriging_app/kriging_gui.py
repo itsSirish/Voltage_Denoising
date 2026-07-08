@@ -267,7 +267,10 @@ class KrigGui(QtWidgets.QMainWindow):
             "the reference recipe (identical to the standalone recon scripts). More frames = "
             "cleaner but slower (~0.3-2 s/frame depending on method). 100 matches the reference; "
             "at matched frames it looks the same as the instant single-cloud Recompute, so this "
-            "button is mainly for exact-recipe parity. Needs a raw .tif load (bundles have none).")
+            "button is mainly for exact-recipe parity. Needs a raw .tif load (bundles have none). "
+            "Works for ALL 4 methods now — for IDW/Nearest (sharp, so grainier) it removes the "
+            "single-EOD-phase Voronoi BLOCKINESS; those solvers are cheap (~30–70 ms/frame vs RBF "
+            "~1 s), so push frames to 500–1000 for a clean de-blocked result.")
         fsl.addWidget(QtWidgets.QLabel("Final render frames")); fsl.addWidget(self.final_frames); fsl.addStretch(1)
         L.addWidget(fs_row)
         self.lbl_status = QtWidgets.QLabel("Load an acquisition, then click Recompute.")
@@ -333,9 +336,9 @@ class KrigGui(QtWidgets.QMainWindow):
         self.grbf.setVisible(i == 0); self.gok.setVisible(i == 1)
         self.gidw.setVisible(i == 2); self.gnear.setVisible(i == 3)
         self.lbl_krig_title.setText(["RBF KRIGING", "ORDINARY KRIGING", "IDW", "NEAREST"][i])
-        # the smooth per-frame 'Final render' is only wired for RBF / OK
+        # the smooth per-frame 'Final render' works for all four methods (needs a raw load)
         if hasattr(self, "btn_final"):
-            self.btn_final.setEnabled(bool(self.cloud) and self.cloud.has_raw() and i in (0, 1))
+            self.btn_final.setEnabled(bool(self.cloud) and self.cloud.has_raw())
         self._mark_stale()
 
     def _browse_raw(self):
@@ -465,7 +468,7 @@ class KrigGui(QtWidgets.QMainWindow):
         if self.cloud is None or not self.cloud.has_raw():
             return
         import time
-        is_rbf = self.method_combo.currentIndex() == 0
+        mi = self.method_combo.currentIndex()
         N = int(self.final_frames.value())
         dlg = QtWidgets.QProgressDialog(
             f"Rendering smooth per-frame recon ({N} frames)…", None, 0, N, self)
@@ -482,7 +485,7 @@ class KrigGui(QtWidgets.QMainWindow):
         QtWidgets.QApplication.processEvents()
         t0 = time.time()
         try:
-            if is_rbf:
+            if mi == 0:
                 kernel = self.rbf_kernel.currentText()
                 img = self.cloud.perframe_from_raw(
                     "rbf", nframes=N, progress=prog, kernel=kernel,
@@ -490,7 +493,7 @@ class KrigGui(QtWidgets.QMainWindow):
                     k=int(self.rbf_k.value()))
                 desc = (f"per-frame RBF {kernel} eps={self.rbf_eps.value():g} "
                         f"nug={self.rbf_smooth.value():g} k={self.rbf_k.value()}")
-            else:
+            elif mi == 1:
                 sill = float(self.cloud.vals.var()) * float(self.ok_sill.value())
                 nug = float(self.ok_nugget.value()) * sill
                 img = self.cloud.perframe_from_raw(
@@ -500,6 +503,14 @@ class KrigGui(QtWidgets.QMainWindow):
                 desc = (f"per-frame OK {self.ok_model.currentText()} "
                         f"nug={self.ok_nugget.value():.0%}·sill range={self.ok_range.value():g}px "
                         f"k={self.ok_k.value()}")
+            elif mi == 2:
+                img = self.cloud.perframe_from_raw(
+                    "idw", nframes=N, progress=prog,
+                    power=float(self.idw_power.value()), k=int(self.idw_k.value()))
+                desc = f"per-frame IDW power={self.idw_power.value():g} k={self.idw_k.value()}"
+            else:
+                img = self.cloud.perframe_from_raw("nearest", nframes=N, progress=prog)
+                desc = "per-frame Nearest (Voronoi) k=1"
             self._krig_img = img
             self._redraw()
             dt = time.time() - t0

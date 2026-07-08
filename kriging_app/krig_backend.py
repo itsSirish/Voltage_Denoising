@@ -265,10 +265,28 @@ class Cloud:
             A[:, di, di] += 1e-3; w = np.linalg.solve(A, b)[:, :, 0]
         return (w[:, :k] * vnb).sum(1).reshape(self.fy, self.fx)
 
+    def _idw_pts(self, pts, val, power=2.0, k=8):
+        """IDW of ONE frame's cloud (pts, val) onto the recon grid."""
+        k = int(min(k, len(pts)))
+        d, idx = cKDTree(pts).query(self.query, k=k)
+        if k == 1:
+            d, idx = d[:, None], idx[:, None]
+        w = 1.0 / (d ** float(power) + 1e-12)
+        est = (w * val[idx]).sum(1) / w.sum(1)
+        exact = d[:, 0] < 1e-9
+        est[exact] = val[idx][exact, 0]
+        return est.reshape(self.fy, self.fx)
+
+    def _nearest_pts(self, pts, val):
+        """k=1 nearest-neighbour (Voronoi) of ONE frame's cloud onto the recon grid."""
+        _, idx = cKDTree(pts).query(self.query, k=1)
+        return val[idx].reshape(self.fy, self.fx)
+
     def perframe_from_raw(self, which="rbf", nframes=48, progress=None, **kw):
         """SMOOTH reference-quality recon straight from the raw tif: reconstruct EACH of
         `nframes` frames from its OWN sample positions AND values, then average the images.
-        which='rbf' (kernel/epsilon/smoothing/k) or 'ok' (model/nugget/sill/rng/k).
+        which='rbf' (kernel/epsilon/smoothing/k), 'ok' (model/nugget/sill/rng/k),
+        'idw' (power/k) or 'nearest' (no params).
 
         Each frame's EOD phase differs, so averaging the per-frame images washes out the
         scan-row sampling pattern that a single frozen cloud bakes in. Because it uses each
@@ -291,8 +309,9 @@ class Cloud:
             v, u, s = positions(series[f], sm, amp, phase)
             pts = np.column_stack([v.ravel(), u.ravel()]).astype(np.float64)
             val = s.ravel().astype(np.float64)
-            acc += (self._rbf_pts(pts, val, **kw) if which == "rbf"
-                    else self._ok_pts(pts, val, **kw))
+            solver = {"rbf": self._rbf_pts, "ok": self._ok_pts,
+                      "idw": self._idw_pts, "nearest": self._nearest_pts}[which]
+            acc += solver(pts, val, **kw)
             if progress is not None:
                 progress(f + 1, N)
         return np.clip(acc / N, self.lo, self.hi).astype(np.float32)
