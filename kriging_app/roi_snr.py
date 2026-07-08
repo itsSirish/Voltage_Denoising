@@ -1,0 +1,150 @@
+"""roi_snr.py — ROI waveform + interactive spike/SNR scoring for the GUI's
+"Spikes & SNR" tab.
+
+Two data sources feed the SAME waveform+threshold panel:
+  (A) a PRECOMPUTED recon stack (data/recon_00050_<method>.tif) -> instant, all ROIs,
+      and its spike-SNR matches our offline analysis exactly.
+  (B) a window reconstructed LIVE from the raw with tuned params, at ROI pixels only
+      (fast enough because we skip the ~57k full grid) -> shows what a param does.
+
+SNR is scored the same way as spike_snr_eval.py (the offline tool) so the numbers agree:
+  band   = ROI trace (ROI-mean - bg-mean) minus its rolling median (removes slow drift)
+  sigma  = MAD(band) * 1.4826  -> robust noise floor (spikes are sparse, MAD ignores them)
+  spikes = local maxima of band above  thr_sigma * sigma  (thr_sigma = the slider)
+  amp    = median height of those peaks
+  SNR    = amp / sigma          (absolute; what the slider changes is which peaks count)
+This file is cluster-side (needs extracted.pkl + recon tifs); the GUI imports it inside a
+try/except so the portable desktop build still runs without it.
+"""
+import os, pickle
+import numpy as np
+import tifffile
+
+
+def load_rois(extracted_pkl):
+    """(roi_masks (R,H,W) bool, bg_masks (R,H,W) float weights) from extracted.pkl."""
+    e = pickle.load(open(extracted_pkl, "rb"))
+    return (e["roi_masks"] > 0), e["bg_masks"].astype(np.float32)
+
+
+def traces_from_stack(stack, roi_masks, bg_masks):
+    """ROI-mean minus background-mean per ROI -> (R, F). Same reduction as
+    spike_snr_eval.roi_traces, so precomputed-tif traces match the offline scores."""
+    T = stack.shape[0]
+    H, W = roi_masks.shape[1:]
+    R = roi_masks.shape[0]
+    flat = stack[:, :H, :W].reshape(T, -1).astype(np.float32)
+    Mr = roi_masks.reshape(R, -1).astype(np.float32)
+    Mr /= np.maximum(Mr.sum(1, keepdims=True), 1)
+    Wb = bg_masks.reshape(R, -1).astype(np.float32)
+    Wb /= np.maximum(Wb.sum(1, keepdims=True), 1)
+    return (Mr @ flat.T) - (Wb @ flat.T)          # (R, F)
+
+
+def roll_med(x, win=51):
+    h = win // 2
+    pad = np.pad(x, (h, h), mode="edge")
+    return np.array([np.median(pad[i:i + win]) for i in range(len(x))])
+
+
+def band_1d(trace, win=51):
+    """spike band = trace minus its rolling median."""
+    return trace - roll_med(trace, win)
+
+
+def mad(x):
+    return float(np.median(np.abs(x - np.median(x))) * 1.4826) if len(x) else np.nan
+
+
+def find_peaks(b, thr, min_sep=2):
+    """indices of local maxima of b that exceed thr, separated by >= min_sep frames."""
+    idx = []
+    F = len(b)
+    for t in range(1, F - 1):
+        if b[t] > thr and b[t] >= b[t - 1] and b[t] > b[t + 1]:
+            if not idx or (t - idx[-1]) >= min_sep:
+                idx.append(t)
+            elif b[t] > b[idx[-1]]:                 # keep the taller of two close peaks
+                idx[-1] = t
+    return np.array(idx, int)
+
+
+def spike_metrics(b, thr_sigma=3.0, win_pk=1, min_sep=2):
+    """Threshold-driven spike scoring on ONE ROI's band.
+    thr_sigma = detection threshold in units of sigma (the GUI slider).
+    Returns sigma, threshold, spike indices, per-spike peaks, median amp, SNR, count.
+    sigma is refined on spike-FREE frames (matches spike_snr_eval) after a first pass."""
+    sigma0 = mad(b)
+    thr = thr_sigma * sigma0
+    sp = find_peaks(b, thr, min_sep)
+    # refine sigma excluding +/-(win_pk+1) around detected spikes (honest noise floor)
+    free = np.ones(len(b), bool)
+    for t in sp:
+        free[max(0, t - win_pk - 1):t + win_pk + 2] = False
+    sigma = mad(b[free]) if free.any() else sigma0
+    peaks = np.array([b[max(0, t - win_pk):t + win_pk + 1].max() for t in sp]) if len(sp) else np.array([])
+    amp = float(np.median(peaks)) if len(peaks) else np.nan
+    snr = amp / (sigma + 1e-9) if len(peaks) else np.nan
+    return dict(sigma=sigma, sigma_raw=sigma0, thr=thr, spikes=sp, peaks=peaks,
+                amp=amp, snr=snr, count=int(len(sp)))
+
+
+# ----- data sources -------------------------------------------------------------
+def precomputed_traces(recon_tif, roi_masks, bg_masks, w0=None, w1=None):
+    """ROI traces from a precomputed recon tif (instant path)."""
+    with tifffile.TiffFile(recon_tif) as tf:
+        n = len(tf.pages)
+        keys = range(n) if w0 is None else range(max(0, w0), min(w1, n))
+        stack = tf.asarray(key=list(keys)).astype(np.float32)
+    return traces_from_stack(stack, roi_masks, bg_masks), (w0 or 0)
+
+
+# ----- portable waveform bundle (so the GUI's SNR tab runs off-cluster) ----------
+# The recon tifs (~0.2-0.5 GB each) + extracted.pkl are cluster-side. bake_waveform_bundle
+# reduces them ONCE to a ~0.7 MB npz of per-method ROI traces (full length) that ships in
+# kriging_app/data/ and is read by traces_from_bundle on any desktop.
+def bake_waveform_bundle(out_npz, tifs, extracted_pkl):
+    """tifs = {method: path}. Writes out_npz with trace_<method> (R, F) full-length +
+    the method list, so the GUI can slice any window with no cluster data present."""
+    roi_masks, bg_masks = load_rois(extracted_pkl)
+    saved = {}
+    methods = []
+    for m, p in tifs.items():
+        if not os.path.exists(p):
+            continue
+        with tifffile.TiffFile(p) as tf:
+            stack = tf.asarray(key=list(range(len(tf.pages)))).astype(np.float32)
+        saved[f"trace_{m}"] = traces_from_stack(stack, roi_masks, bg_masks).astype(np.float32)
+        methods.append(m)
+    saved["methods"] = np.array(methods)
+    np.savez_compressed(out_npz, **saved)
+    return methods, saved[f"trace_{methods[0]}"].shape
+
+
+def traces_from_bundle(npz_path, w0=None, w1=None):
+    """{method: (R, w1-w0)} from a baked waveform bundle (portable path). Returns
+    (traces_dict, w0)."""
+    z = np.load(npz_path, allow_pickle=False)
+    methods = [str(m) for m in z["methods"]]
+    out = {}
+    for m in methods:
+        tr = z[f"trace_{m}"]
+        F = tr.shape[1]
+        a = 0 if w0 is None else max(0, w0)
+        b = F if w1 is None else min(w1, F)
+        out[m] = tr[:, a:b]
+    return out, (w0 or 0)
+
+
+if __name__ == "__main__":
+    # numeric self-check: ROI5 kriging over 1600-2160 must reproduce the offline SNR ~4.97
+    import sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    roi_masks, bg_masks = load_rois(os.path.join(root, "data/extracted.pkl"))
+    tr, s0 = precomputed_traces(os.path.join(root, "data/recon_00050_kriging.tif"),
+                                roi_masks, bg_masks, 1600, 2160)
+    b = band_1d(tr[5])
+    for thr in (3.0, 4.0, 5.0):
+        m = spike_metrics(b, thr)
+        print(f"ROI5 kriging thr={thr}sigma: n={m['count']} sigma={m['sigma']:.2f} "
+              f"amp={m['amp']:.2f} SNR={m['snr']:.2f}")

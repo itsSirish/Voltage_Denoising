@@ -20,6 +20,16 @@ sys.path.insert(0, HERE)
 import krig_backend as B
 from krig_backend import Cloud, sharpness
 
+# ROI-waveform / spike-SNR tab is a cluster-side feature (needs extracted.pkl + recon tifs
+# in the repo-root data/). Imported optionally so the portable desktop build still runs.
+try:
+    import roi_snr as RS
+except Exception:
+    RS = None
+REPO_DATA = os.path.join(os.path.dirname(HERE), "data")
+SNR_COL = {"splat": (150, 150, 150), "kriging": (50, 120, 230),
+           "idw": (40, 170, 80), "nearest": (230, 120, 40)}
+
 DATA_DIR = os.path.join(HERE, "data")
 RBF_KERNELS = ["thin_plate_spline", "gaussian", "multiquadric", "linear", "cubic", "quintic"]
 SCALE_FREE = {"thin_plate_spline", "cubic", "linear", "quintic"}   # ignore epsilon
@@ -158,7 +168,8 @@ class KrigGui(QtWidgets.QMainWindow):
         gmeth = QtWidgets.QGroupBox("Kriging method (right panel)")
         fmeth = QtWidgets.QFormLayout(gmeth)
         self.method_combo = QtWidgets.QComboBox()
-        self.method_combo.addItems(["RBF kriging (fast)", "Local Ordinary Kriging (variogram)"])
+        self.method_combo.addItems(["RBF kriging (fast)", "Local Ordinary Kriging (variogram)",
+                                    "IDW (inverse distance)", "Nearest (Voronoi)"])
         self.method_combo.currentIndexChanged.connect(self._method_changed)
         fmeth.addRow("Method", self.method_combo)
         L.addWidget(gmeth)
@@ -210,6 +221,22 @@ class KrigGui(QtWidgets.QMainWindow):
         fok.addRow("sill (×variance)", self.ok_sill)
         fok.addRow("range (px)", self.ok_range); fok.addRow("neighbors k", self.ok_k)
         L.addWidget(self.gok)
+
+        self.gidw = QtWidgets.QGroupBox("IDW params")
+        fidw = QtWidgets.QFormLayout(self.gidw)
+        self.idw_power = LabeledSlider(0.5, 6.0, 2.0, dec=2)
+        self.idw_k = _ispin(2, 24, 8)
+        self.idw_power.setToolTip("Distance power p: weight = 1/dist^p over the k nearest "
+            "samples.\nHigher p = more local / sharper (near samples dominate); lower = smoother.")
+        self.idw_k.setToolTip("Number of nearest samples averaged per pixel.")
+        fidw.addRow("power p", self.idw_power); fidw.addRow("neighbors k", self.idw_k)
+        L.addWidget(self.gidw)
+
+        self.gnear = QtWidgets.QGroupBox("Nearest params")
+        fnear = QtWidgets.QFormLayout(self.gnear)
+        _nl = QtWidgets.QLabel("k=1 Voronoi — no parameters.\nSharpest, noisiest recon.")
+        _nl.setWordWrap(True); fnear.addRow(_nl)
+        L.addWidget(self.gnear)
 
         # --- MANUAL recompute (no laggy auto-update) ---
         self.btn_recompute = QtWidgets.QPushButton("↻  Recompute")
@@ -281,6 +308,7 @@ class KrigGui(QtWidgets.QMainWindow):
         T1.addWidget(glw)
         self.tabs.addTab(tab1, "Spatial recon (kriging)")
         self.tabs.addTab(self._build_preproc_tab(), "Preprocessing (temporal)")
+        self.tabs.addTab(self._build_snr_tab(), "Spikes & SNR (ROI)")
         splitter.addWidget(self.tabs)
         splitter.setStretchFactor(0, 0); splitter.setStretchFactor(1, 1)
         splitter.setSizes([360, 1140])
@@ -288,7 +316,8 @@ class KrigGui(QtWidgets.QMainWindow):
         for w in (self.rbf_kernel, self.ok_model):
             w.currentIndexChanged.connect(self._mark_stale)
         for w in (self.rbf_eps, self.rbf_smooth, self.rbf_k,
-                  self.ok_nugget, self.ok_sill, self.ok_range, self.ok_k):
+                  self.ok_nugget, self.ok_sill, self.ok_range, self.ok_k,
+                  self.idw_power, self.idw_k):
             w.valueChanged.connect(self._mark_stale)
         self._update_eps_enabled()
         self._method_changed()
@@ -300,9 +329,13 @@ class KrigGui(QtWidgets.QMainWindow):
         self.lbl_eps.setText("epsilon (length)" if on else "epsilon (n/a for this kernel)")
 
     def _method_changed(self):
-        is_rbf = self.method_combo.currentIndex() == 0
-        self.grbf.setVisible(is_rbf); self.gok.setVisible(not is_rbf)
-        self.lbl_krig_title.setText("RBF KRIGING" if is_rbf else "ORDINARY KRIGING")
+        i = self.method_combo.currentIndex()
+        self.grbf.setVisible(i == 0); self.gok.setVisible(i == 1)
+        self.gidw.setVisible(i == 2); self.gnear.setVisible(i == 3)
+        self.lbl_krig_title.setText(["RBF KRIGING", "ORDINARY KRIGING", "IDW", "NEAREST"][i])
+        # the smooth per-frame 'Final render' is only wired for RBF / OK
+        if hasattr(self, "btn_final"):
+            self.btn_final.setEnabled(bool(self.cloud) and self.cloud.has_raw() and i in (0, 1))
         self._mark_stale()
 
     def _browse_raw(self):
@@ -390,12 +423,13 @@ class KrigGui(QtWidgets.QMainWindow):
         QtWidgets.QApplication.processEvents()
         t0 = time.time()
         try:
-            if self.method_combo.currentIndex() == 0:
+            i = self.method_combo.currentIndex()
+            if i == 0:
                 img = self.cloud.rbf(self.rbf_kernel.currentText(), epsilon=float(self.rbf_eps.value()),
                                      smoothing=float(self.rbf_smooth.value()), k=int(self.rbf_k.value()))
                 desc = (f"RBF {self.rbf_kernel.currentText()} eps={self.rbf_eps.value():g} "
                         f"nug={self.rbf_smooth.value():g} k={self.rbf_k.value()}")
-            else:
+            elif i == 1:
                 sill = float(self.cloud.vals.var()) * float(self.ok_sill.value())
                 nug = float(self.ok_nugget.value()) * sill
                 img = self.cloud.ok(self.ok_model.currentText(), nugget=nug, sill=sill,
@@ -403,6 +437,12 @@ class KrigGui(QtWidgets.QMainWindow):
                 desc = (f"OK {self.ok_model.currentText()} nug={self.ok_nugget.value():.0%}·sill "
                         f"sill={self.ok_sill.value():g}×var range={self.ok_range.value():g}px "
                         f"k={self.ok_k.value()}")
+            elif i == 2:
+                img = self.cloud.idw(power=float(self.idw_power.value()), k=int(self.idw_k.value()))
+                desc = f"IDW power={self.idw_power.value():g} k={self.idw_k.value()}"
+            else:
+                img = self.cloud.nearest()
+                desc = "Nearest (Voronoi) k=1"
             self._krig_img = img
             self._redraw()
             dt = (time.time() - t0) * 1000
@@ -634,6 +674,131 @@ class KrigGui(QtWidgets.QMainWindow):
             self.statusBar().showMessage(f"preprocess failed: {e}", 6000)
         finally:
             self.pp_apply.setEnabled(True)
+
+    # ========================= Spikes & SNR (ROI) tab ====================== #
+    def _build_snr_tab(self):
+        """ROI waveform + interactive spike threshold + live SNR. Loads the precomputed
+        recon stacks (splat/kriging/idw/nearest for acq 00050), extracts each ROI's spike
+        band, then lets you drag a threshold (in units of sigma) to define spikes and watch
+        the SNR / amplitude / count update — the exact spike_snr_eval metric, live."""
+        w = QtWidgets.QWidget(); V = QtWidgets.QVBoxLayout(w)
+
+        r1 = QtWidgets.QHBoxLayout()
+        self.snr_load = QtWidgets.QPushButton("Load ROI waveforms (precomputed recons, acq 00050)")
+        self.snr_load.setStyleSheet("QPushButton{background:rgb(46,125,50);color:white;"
+                                    "border-radius:6px;padding:6px;}")
+        self.snr_load.clicked.connect(self._snr_load)
+        r1.addWidget(self.snr_load)
+        r1.addWidget(QtWidgets.QLabel("ROI")); self.snr_roi = _ispin(0, 18, 5, w=60)
+        self.snr_roi.valueChanged.connect(self._snr_redraw); r1.addWidget(self.snr_roi)
+        r1.addWidget(QtWidgets.QLabel("win start")); self.snr_w0 = _ispin(0, 2199, 1600, w=80)
+        r1.addWidget(self.snr_w0)
+        r1.addWidget(QtWidgets.QLabel("len")); self.snr_wlen = _ispin(50, 2200, 560, w=80)
+        r1.addWidget(self.snr_wlen); r1.addStretch(1)
+        V.addLayout(r1)
+
+        r2 = QtWidgets.QHBoxLayout()
+        r2.addWidget(QtWidgets.QLabel("show:"))
+        self.snr_cbs = {}
+        for m, defon in [("splat", False), ("kriging", True), ("idw", True), ("nearest", False)]:
+            cb = QtWidgets.QCheckBox(m); cb.setChecked(defon)
+            cb.stateChanged.connect(self._snr_redraw)
+            self.snr_cbs[m] = cb; r2.addWidget(cb)
+        r2.addSpacing(24)
+        r2.addWidget(QtWidgets.QLabel("threshold (×σ)"))
+        self.snr_thr = LabeledSlider(1.0, 8.0, 3.0, dec=2)
+        self.snr_thr.valueChanged.connect(self._snr_redraw)
+        r2.addWidget(self.snr_thr, 1)
+        V.addLayout(r2)
+
+        self.snr_plot = pg.PlotWidget()
+        self.snr_plot.showGrid(x=True, y=True, alpha=0.2)
+        self.snr_plot.setLabel("bottom", "frame")
+        self.snr_plot.setLabel("left", "spike band  (ROI mean − background)")
+        self.snr_plot.addLegend(offset=(10, 10))
+        V.addWidget(self.snr_plot, 1)
+
+        self.snr_info = QtWidgets.QLabel(
+            "Click 'Load ROI waveforms'. Then drag the threshold: spikes = local maxima above "
+            "threshold×σ; raising it keeps fewer, taller spikes → higher median amplitude → "
+            "higher SNR. σ = robust MAD noise of the band (refined off-spike).")
+        self.snr_info.setWordWrap(True)
+        self.snr_info.setStyleSheet("font-family: monospace;")
+        V.addWidget(self.snr_info)
+        self._snr_bands = None
+        return w
+
+    def _snr_load(self):
+        """Prefer the tiny portable bundle (kriging_app/data/roi_waveforms_00050.npz, ships
+        with the repo → works off-cluster); fall back to the big cluster recon tifs in
+        ../data if the bundle is absent."""
+        import glob
+        if RS is None:
+            QtWidgets.QMessageBox.warning(self, "unavailable",
+                "roi_snr.py could not be imported (feature needs numpy/scipy/tifffile)."); return
+        w0 = int(self.snr_w0.value()); w1 = w0 + int(self.snr_wlen.value())
+        bundle = os.path.join(DATA_DIR, "roi_waveforms_00050.npz")
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            traces, _ = {}, 0
+            if os.path.exists(bundle):
+                traces, _ = RS.traces_from_bundle(bundle, w0, w1)
+                src = "bundle"
+            else:                                       # cluster fallback: reduce the tifs live
+                ext = os.path.join(REPO_DATA, "extracted.pkl")
+                if not os.path.exists(ext):
+                    raise FileNotFoundError(
+                        f"no roi_waveforms_00050.npz in {DATA_DIR} and no extracted.pkl in {REPO_DATA}")
+                roi_masks, bg_masks = RS.load_rois(ext)
+                tifs = {"kriging": os.path.join(REPO_DATA, "recon_00050_kriging.tif"),
+                        "idw":     os.path.join(REPO_DATA, "recon_00050_idw.tif"),
+                        "nearest": os.path.join(REPO_DATA, "recon_00050_nearest.tif")}
+                sp = glob.glob(os.path.join(REPO_DATA, "*00050_splatted_aligned.tif"))
+                if sp:
+                    tifs["splat"] = sp[0]
+                for m, p in tifs.items():
+                    if os.path.exists(p):
+                        traces[m], _ = RS.precomputed_traces(p, roi_masks, bg_masks, w0, w1)
+                src = "tifs"
+            self._snr_traces = traces
+            self._snr_bands = {m: np.array([RS.band_1d(tr[r]) for r in range(tr.shape[0])])
+                               for m, tr in traces.items()}
+            F = next(iter(traces.values())).shape[1] if traces else 0
+            self._snr_x = np.arange(w0, w0 + F)
+        except Exception as e:
+            QtWidgets.QApplication.restoreOverrideCursor()
+            QtWidgets.QMessageBox.critical(self, "load failed", f"{e}\n\n{traceback.format_exc()}"); return
+        QtWidgets.QApplication.restoreOverrideCursor()
+        if not self._snr_bands:
+            QtWidgets.QMessageBox.warning(self, "no data", "no waveform data found."); return
+        self.statusBar().showMessage(
+            f"loaded {list(self._snr_bands)} ROI waveforms ({src}), frames {w0}-{w0+F}", 6000)
+        self._snr_redraw()
+
+    def _snr_redraw(self, *a):
+        if not getattr(self, "_snr_bands", None):
+            return
+        R = int(self.snr_roi.value()); thr = float(self.snr_thr.value())
+        self.snr_plot.clear()
+        lines = [f"ROI {R}   threshold = {thr:.2f}×σ   "
+                 f"(raise → fewer, taller spikes → higher SNR)", "",
+                 f"  {'method':<9}{'σ':>8}{'thr':>9}{'amp':>9}{'SNR':>8}{'#spk':>7}"]
+        for m, cb in self.snr_cbs.items():
+            if m not in self._snr_bands or not cb.isChecked():
+                continue
+            b = self._snr_bands[m][R]
+            met = RS.spike_metrics(b, thr)
+            col = SNR_COL[m]
+            self.snr_plot.plot(self._snr_x, b, pen=pg.mkPen(col, width=1), name=m)
+            self.snr_plot.addLine(y=met["thr"], pen=pg.mkPen(col, width=0.8,
+                                  style=QtCore.Qt.PenStyle.DashLine))
+            if len(met["spikes"]):
+                sx = self._snr_x[met["spikes"]]; sy = b[met["spikes"]]
+                self.snr_plot.addItem(pg.ScatterPlotItem(sx, sy, pen=None,
+                                      brush=pg.mkBrush(*col), size=10, symbol="t"))
+            lines.append(f"  {m:<9}{met['sigma']:>8.2f}{met['thr']:>9.2f}"
+                         f"{met['amp']:>9.2f}{met['snr']:>8.2f}{met['count']:>7d}")
+        self.snr_info.setText("\n".join(lines))
 
 
 def main():

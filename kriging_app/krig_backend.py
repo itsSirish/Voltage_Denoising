@@ -186,6 +186,23 @@ class Cloud:
             out = ndi.gaussian_filter(out, float(post_sigma))
         return np.clip(out, self.lo, self.hi).astype(np.float32)
 
+    def idw(self, power=2.0, k=8):
+        """Inverse-distance weighting on the mean cloud, using the cached kNN geometry.
+        weight = 1/d^power over the k nearest samples; an exact hit (d==0) takes that
+        sample. Sharper than kriging (no smoothing solve), noisier."""
+        k = int(min(k, self.kmax))
+        d = self.d0[:, :k]; vnb = self.vals_nb[:, :k]
+        w = 1.0 / (d ** float(power) + 1e-12)
+        exact = d[:, 0] < 1e-9                       # query sits on a sample
+        est = (w * vnb).sum(1) / w.sum(1)
+        est[exact] = vnb[exact, 0]
+        return np.clip(est.reshape(self.fy, self.fx), self.lo, self.hi).astype(np.float32)
+
+    def nearest(self):
+        """k=1 nearest-neighbour (Voronoi) interpolation — sharpest, noisiest, hole-free."""
+        est = self.vals_nb[:, 0]
+        return np.clip(est.reshape(self.fy, self.fx), self.lo, self.hi).astype(np.float32)
+
     def ok(self, model="gaussian", nugget=1.0, sill=None, rng=None, k=12):
         k = int(min(k, self.kmax))
         if sill is None:
