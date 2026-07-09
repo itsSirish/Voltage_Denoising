@@ -719,7 +719,7 @@ class KrigGui(QtWidgets.QMainWindow):
         self.snr_roi.valueChanged.connect(self._snr_redraw); r1.addWidget(self.snr_roi)
         r1.addWidget(QtWidgets.QLabel("win start")); self.snr_w0 = _ispin(0, 2199, 1600, w=80)
         r1.addWidget(self.snr_w0)
-        r1.addWidget(QtWidgets.QLabel("len")); self.snr_wlen = _ispin(50, 2200, 560, w=80)
+        r1.addWidget(QtWidgets.QLabel("len")); self.snr_wlen = _ispin(50, 2200, 360, w=80)
         r1.addWidget(self.snr_wlen); r1.addStretch(1)
         V.addLayout(r1)
 
@@ -740,17 +740,27 @@ class KrigGui(QtWidgets.QMainWindow):
         self.snr_plot = pg.PlotWidget()
         self.snr_plot.showGrid(x=True, y=True, alpha=0.2)
         self.snr_plot.setLabel("bottom", "frame")
-        self.snr_plot.setLabel("left", "spike band  (ROI mean − background)")
+        self.snr_plot.setLabel("left", "spike band (ROI mean − bg)")
         self.snr_plot.addLegend(offset=(10, 10))
-        V.addWidget(self.snr_plot, 1)
+        self.snr_plot.getViewBox().setAspectLocked(False)
+        # keep the trace LANDSCAPE (was taking all vertical stretch -> tall/compressed-in-time)
+        self.snr_plot.setMinimumHeight(240); self.snr_plot.setMaximumHeight(430)
+        V.addWidget(self.snr_plot, 0)
 
+        # prominent metrics panel (was a plain label pinned to the bottom edge, easy to miss)
         self.snr_info = QtWidgets.QLabel(
             "Click 'Load ROI waveforms'. Then drag the threshold: spikes = local maxima above "
             "threshold×σ; raising it keeps fewer, taller spikes → higher median amplitude → "
             "higher SNR. σ = robust MAD noise of the band (refined off-spike).")
         self.snr_info.setWordWrap(True)
-        self.snr_info.setStyleSheet("font-family: monospace;")
-        V.addWidget(self.snr_info)
+        self.snr_info.setStyleSheet(
+            "QLabel{font-family:'DejaVu Sans Mono',monospace; font-size:13px; "
+            "background:rgb(24,24,28); color:rgb(232,232,238); "
+            "border:1px solid rgb(90,90,115); border-radius:6px; padding:8px;}")
+        self.snr_info.setMinimumHeight(150)
+        self.snr_info.setTextInteractionFlags(QtCore.Qt.TextInteractionFlag.TextSelectableByMouse)
+        V.addWidget(self.snr_info, 0)
+        V.addStretch(1)
         self._snr_bands = None
         return w
 
@@ -865,20 +875,29 @@ class KrigGui(QtWidgets.QMainWindow):
             vlo, vhi = np.percentile(allmean, [2, 99.5])       # shared contrast per row
             slo, shi = np.percentile(allmip, [2, 99.7])
             self.cmp_glw.clear()
+            vbs = []
             for j, m in enumerate(methods):
                 for row, (img, lev, tag) in enumerate([(means[j], (vlo, vhi), "MEAN"),
                                                        (mips[j], (slo, shi), "spike-MIP")]):
                     vb = self.cmp_glw.addViewBox(row=2 * row, col=j, lockAspect=True)
                     vb.invertY(True)
                     it = SmoothImageItem(); it.setImage(img.T, levels=lev); vb.addItem(it)
-                    vb.autoRange(padding=0.01)
+                    vbs.append(vb)
                     self.cmp_glw.addLabel(f"{m} — {tag}", row=2 * row + 1, col=j)
+            # link ALL panels so zoom/pan is shared (all recons are on the same grid), then
+            # autoRange the master ONCE so the group fits the full image (linking + per-vb
+            # autoRange races to a tiny view — do it after linking, once).
+            master = vbs[0]
+            for vb in vbs[1:]:
+                vb.setXLink(master); vb.setYLink(master)
+            master.autoRange(padding=0.01)
         except Exception as e:
             QtWidgets.QApplication.restoreOverrideCursor()
             QtWidgets.QMessageBox.critical(self, "load failed", f"{e}\n\n{traceback.format_exc()}"); return
         QtWidgets.QApplication.restoreOverrideCursor()
         self.cmp_info.setText("MEAN row = structure · spike-MIP row = flash · magma, shared "
-                              "contrast per row (2–99.5% / 2–99.7%). Scroll to zoom any panel.")
+                              "contrast per row (2–99.5% / 2–99.7%). Zoom/pan is LINKED — all "
+                              "8 panels move together to the same location.")
 
 
 def main():
