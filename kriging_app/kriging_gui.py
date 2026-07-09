@@ -55,28 +55,57 @@ def _ispin(lo, hi, val, w=120):
 Signal = getattr(QtCore, "Signal", None) or QtCore.pyqtSignal
 
 
-def _magma_lut():
-    """256-row magma LUT so GUI images match the matplotlib MIP figures (which use
-    cmap='magma'); the GUI was default grayscale, which reads as much lower contrast."""
+# Colormap for every image panel. Default is a blue→red map ('turbo') per user request;
+# switchable live via the View toolbar dropdown. Built from matplotlib so any cmap name works.
+CMAP_NAME = "turbo"
+
+
+def _lut(name=None):
+    """256-row uint8 LUT for a matplotlib colormap name (None -> current CMAP_NAME)."""
+    name = name or CMAP_NAME
     try:
-        return pg.colormap.get("magma").getLookupTable(0.0, 1.0, 256)
+        import matplotlib
+        try:
+            cmap = matplotlib.colormaps[name]
+        except Exception:
+            import matplotlib.pyplot as _plt
+            cmap = _plt.get_cmap(name)
+        return (np.asarray(cmap(np.linspace(0.0, 1.0, 256)))[:, :3] * 255).astype(np.ubyte)
     except Exception:
         return None
 
 
 class SmoothImageItem(pg.ImageItem):
     """ImageItem that (a) BILINEARLY interpolates when zoomed in (vs pyqtgraph's default
-    nearest-neighbour hard pixels) and (b) uses the MAGMA colormap, so the live GUI matches
-    the look/contrast of the matplotlib MIP figures. Without the LUT the panels are gray."""
+    nearest-neighbour hard pixels) and (b) uses a shared, switchable colormap (default
+    blue→red 'turbo'). Every instance is registered so one dropdown restyles all panels."""
+    _instances = []
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        lut = _magma_lut()
+        SmoothImageItem._instances.append(self)
+        lut = _lut()
         if lut is not None:
             self.setLookupTable(lut)
 
     def paint(self, painter, *args):
         painter.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform, True)
         super().paint(painter, *args)
+
+    @classmethod
+    def set_colormap(cls, name):
+        """Re-LUT every live image panel to the named colormap (drops dead C++ items)."""
+        global CMAP_NAME
+        CMAP_NAME = name
+        lut = _lut(name)
+        if lut is None:
+            return
+        for it in list(cls._instances):
+            try:
+                it.setLookupTable(lut)
+                it.update()
+            except (RuntimeError, ReferenceError):
+                cls._instances.remove(it)
 
 
 class LabeledSlider(QtWidgets.QWidget):
@@ -247,6 +276,17 @@ class KrigGui(QtWidgets.QMainWindow):
         self.resize(1500, 820)
         self.cloud = None
         self._build_ui()
+        self._build_colormap_toolbar()
+
+    def _build_colormap_toolbar(self):
+        tb = self.addToolBar("View")
+        tb.addWidget(QtWidgets.QLabel(" colormap: "))
+        self.cmap_combo = QtWidgets.QComboBox()
+        self.cmap_combo.addItems(["turbo", "jet", "coolwarm", "bwr", "magma", "viridis", "gray"])
+        self.cmap_combo.setCurrentText(CMAP_NAME)
+        self.cmap_combo.setToolTip("Colormap for all recon / preproc / MIP image panels.")
+        self.cmap_combo.currentTextChanged.connect(SmoothImageItem.set_colormap)
+        tb.addWidget(self.cmap_combo)
 
     # ----------------------------------------------------------------- UI ----
     def _build_ui(self):
