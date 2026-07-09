@@ -51,12 +51,18 @@ The "sharpness" readout is the std of the Laplacian (compare *recon-to-recon*; s
 value is inflated by the bars — and note it also rewards *noise*, so read it alongside the
 image). `recon − splat` diff toggle + Save TIFF.
 
-**Tab 2 — Preprocessing (temporal).** Auto-loads with the acquisition. Toggle
-**Notch 60/120/180**, **High-pass** (+cutoff), **De-cardio** (+band), **Motion-correct**.
-Shows the drift map before/after and the global-mean trace + PSD (grey=before, red=after)
-so you can *see* each step's effect. This is a POST-recon step on the temporal signal, so
-it intentionally leaves the mean anatomy image ~unchanged. (Findings on this data:
-high-pass removes the slow <1 Hz drift; de-cardio is a near no-op; motion is sub-0.02 px.)
+**Tab 2 — Preprocessing (final output).** The FINAL output of the pipeline you tuned in
+Tab 1. Click **Apply**: it reconstructs YOUR recon (idw/kriging/…) per-frame from the raw
+over **MIP frames** frames, cleans the temporal SIGNAL (**Notch 60/120/180**, **High-pass**
++cutoff, **De-cardio** +band, **Motion-correct**), and shows the recon **MEAN** (anatomy) +
+the **spike-window MIP** (the flash) **BEFORE vs AFTER** preprocessing, plus the recon
+global-mean trace + PSD (grey=before, red=after). Anatomy is ~unchanged by design (this is a
+POST-recon step on the temporal signal); the MIP + trace/PSD are where you see the effect.
+Runs on a background thread — IDW/Nearest ~30–70 ms/frame, RBF ~1 s/frame (warns before a big
+RBF render). Needs a **raw .tif** load (bundles carry no frames). Note a 2 Hz high-pass needs
+≥~220 frames (~0.5 s) to settle, else the transient fakes a mean shift — the status line flags
+it. (Findings: high-pass removes the slow <1 Hz drift; de-cardio is a near no-op; motion is
+sub-0.02 px.)
 
 **Tab 3 — Spikes & SNR (ROI).** ROI spike waveforms with a live threshold (×σ) → per-ROI
 SNR / amplitude / count (the exact `spike_snr_eval` metric). Two sources on one panel:

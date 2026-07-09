@@ -195,6 +195,51 @@ class _RoiSeriesWorker(QtCore.QThread):
             self.failed.emit(f"{type(e).__name__}: {e}")
 
 
+class _PreprocWorker(QtCore.QThread):
+    """Reconstruct the TUNED recon per-frame from raw over a window (Cloud.recon_stack), apply
+    the temporal preprocessing to that stack, and reduce to the final recon MEAN + spike-window
+    MIP (before vs after) + global trace/PSD — all OFF the GUI thread. Emits a results dict so
+    the preprocessing tab shows the actual tuned-recon output, cleaned (not the splat preview)."""
+    progress = Signal(int, int)
+    done = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, cloud, which, kw, w0, w1, pp, parent=None):
+        super().__init__(parent)
+        self._a = (cloud, which, kw, int(w0), int(w1), pp)
+        self._last = -1
+
+    def run(self):
+        cloud, which, kw, w0, w1, pp = self._a
+        try:
+            def prog(i, n):
+                if i == n or i - self._last >= max(1, n // 100):
+                    self._last = i
+                    self.progress.emit(i, n)
+            stk = cloud.recon_stack(which, w0, w1, progress=prog, **kw)      # (F, fy, fx)
+            after, info = B.preprocess(stk.copy(), fr=FR, **pp)
+            # spike window from the BEFORE stack; MIP BOTH stacks over the SAME frames (each with
+            # its own baseline, since high-pass shifts the DC) so before/after are comparable.
+            dF = stk - np.median(stk, axis=0)
+            g = ndi.gaussian_filter1d(dF.reshape(len(stk), -1).mean(1), 2.0)
+            ts = int(np.argmax(g)); h = 8
+            a0, a1 = max(0, ts - h), min(len(stk), ts + h + 1)
+
+            def mip(s):
+                d = ndi.gaussian_filter1d((s - np.median(s, axis=0))[a0:a1], 1.0, axis=0)
+                return d.max(0)
+            g0 = stk.reshape(len(stk), -1).mean(1)
+            g1 = after.reshape(len(after), -1).mean(1)
+            f0, P0 = B.psd(g0, FR); f1, P1 = B.psd(g1, FR)
+            mb, ma = stk.mean(0), after.mean(0)
+            mean_chg = 100 * float(np.median(np.abs(mb - ma)) / (mb.max() - mb.min() + 1e-9))
+            self.done.emit(dict(mean_b=mb, mean_a=ma, mip_b=mip(stk), mip_a=mip(after),
+                                g0=g0, g1=g1, f0=f0, P0=P0, f1=f1, P1=P1,
+                                spike=(a0 + w0, a1 + w0), info=info, mean_chg=mean_chg, N=len(stk)))
+        except Exception as e:
+            self.failed.emit(f"{type(e).__name__}: {e}")
+
+
 class KrigGui(QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__()
@@ -531,15 +576,14 @@ class KrigGui(QtWidgets.QMainWindow):
         if not has_raw:
             self.btn_final.setToolTip("Example bundles carry no raw frames — load a raw .tif "
                                       "(Browse…) to enable the smooth per-frame render.")
-        self._win = None
         self._recompute()
-        # auto-prime the Preprocessing tab from the SAME acquisition so it isn't a dead island
-        # that needs a separate load (the "disconnected" feeling). Silent — no popups on load.
-        if getattr(self.cloud, "window", None) is not None:
-            try:
-                self._build_window()
-            except Exception:
-                pass
+        # keep the Preprocessing (Final output) tab in sync with the loaded acq so it isn't a
+        # dead island — show the tuned recon mean as a teaser; the full before/after recon MIP is
+        # on demand (it re-reconstructs the raw, so we don't auto-run a multi-second render).
+        try:
+            self._pp_prime()
+        except Exception:
+            pass
 
     def _mark_stale(self, *a):
         """A param changed — flag that the shown image is out of date (no auto-run)."""
@@ -746,23 +790,29 @@ class KrigGui(QtWidgets.QMainWindow):
     def _build_preproc_tab(self):
         w = QtWidgets.QWidget(); V = QtWidgets.QVBoxLayout(w)
         note = QtWidgets.QLabel(
-            "This tab auto-loads when you load an acquisition (Tab 1). It cleans the temporal "
-            "SIGNAL (notch / high-pass / de-cardio / motion) — a POST-recon step — so it "
-            "intentionally leaves the mean anatomy image ~unchanged. What changes the image is "
-            "the recon (Tab 1); what this tab changes is the per-pixel trace over time, shown "
-            "in the drift maps + trace/PSD below.")
+            "FINAL OUTPUT of the pipeline you tuned in Tab 1. Click Apply: it reconstructs YOUR "
+            "recon (idw/kriging/…) per-frame from the raw over N frames, cleans the temporal "
+            "SIGNAL (notch / high-pass / de-cardio / motion), and shows the recon MEAN (anatomy) "
+            "+ the spike-window MIP (the flash) BEFORE vs AFTER preprocessing. Anatomy is ~"
+            "unchanged by design (preprocessing cleans the trace); the MIP + trace/PSD are where "
+            "you see the effect. Needs a raw .tif load (bundles carry no frames).")
         note.setWordWrap(True)
         note.setStyleSheet("QLabel{color:rgb(150,150,160); font-style:italic; padding:2px;}")
         V.addWidget(note)
         ctl = QtWidgets.QHBoxLayout()
-        self.pp_build = QtWidgets.QPushButton("Reload preview window")
-        self.pp_build.setStyleSheet("QPushButton{background:rgb(46,125,50);color:white;"
-                                    "border-radius:6px;padding:5px;}")
-        self.pp_build.clicked.connect(self._build_window)
-        self.pp_apply = QtWidgets.QPushButton("↻  Apply preprocessing")
+        self.pp_apply = QtWidgets.QPushButton("↻  Apply — reconstruct + preprocess")
         self.pp_apply.setStyleSheet(BTN_READY)
         self.pp_apply.clicked.connect(self._pp_recompute)
-        ctl.addWidget(self.pp_build); ctl.addWidget(self.pp_apply); ctl.addStretch(1)
+        ctl.addWidget(self.pp_apply)
+        ctl.addWidget(QtWidgets.QLabel("MIP frames"))
+        self.mip_frames = _ispin(20, 2200, 200, w=80)
+        self.mip_frames.setToolTip(
+            "How many raw frames to reconstruct for the recon stack that the MEAN + spike-window "
+            "MIP + trace/PSD are computed from. More = cleaner MIP + longer trace (better filter "
+            "settling) but slower. IDW/Nearest ~30–70 ms/frame; RBF ~1 s/frame (a warning fires "
+            "for large RBF renders).")
+        self.mip_frames.valueChanged.connect(self._pp_mark_stale)
+        ctl.addWidget(self.mip_frames); ctl.addStretch(1)
         V.addLayout(ctl)
 
         tog = QtWidgets.QHBoxLayout()
@@ -780,99 +830,127 @@ class KrigGui(QtWidgets.QMainWindow):
         tog.addWidget(self.cb_mc); tog.addStretch(1)
         V.addLayout(tog)
 
-        self.pp_info = QtWidgets.QLabel("Load an acquisition in Tab 1 — this tab primes itself.")
+        self.pp_info = QtWidgets.QLabel("Load a raw acquisition in Tab 1, then click Apply.")
         self.pp_info.setWordWrap(True); V.addWidget(self.pp_info)
 
         glw = pg.GraphicsLayoutWidget()
-        # ROW 0: full-res anatomy (mean) + the slow-drift effect (before/after/removed)
-        self.vb_mean = glw.addViewBox(row=0, col=0, lockAspect=True)
-        self.vb_d0 = glw.addViewBox(row=0, col=1, lockAspect=True)
-        self.vb_d1 = glw.addViewBox(row=0, col=2, lockAspect=True)
-        self.vb_diff = glw.addViewBox(row=0, col=3, lockAspect=True)
-        self.img_mean = SmoothImageItem(); self.vb_mean.addItem(self.img_mean)
-        self.img_d0 = SmoothImageItem(); self.vb_d0.addItem(self.img_d0)
-        self.img_d1 = SmoothImageItem(); self.vb_d1.addItem(self.img_d1)
-        self.img_diff = SmoothImageItem(); self.vb_diff.addItem(self.img_diff)
-        for vb in (self.vb_d1, self.vb_diff):
-            vb.setXLink(self.vb_d0); vb.setYLink(self.vb_d0)
-        for vb in (self.vb_mean, self.vb_d0, self.vb_d1, self.vb_diff):
+        # 2×2 grid: recon MEAN before|after (row0) + spike-window MIP before|after (row2)
+        self.vb_mean_b = glw.addViewBox(row=0, col=0, lockAspect=True)
+        self.vb_mean_a = glw.addViewBox(row=0, col=1, lockAspect=True)
+        self.vb_mip_b = glw.addViewBox(row=2, col=0, lockAspect=True)
+        self.vb_mip_a = glw.addViewBox(row=2, col=1, lockAspect=True)
+        self.img_mean_b = SmoothImageItem(); self.vb_mean_b.addItem(self.img_mean_b)
+        self.img_mean_a = SmoothImageItem(); self.vb_mean_a.addItem(self.img_mean_a)
+        self.img_mip_b = SmoothImageItem(); self.vb_mip_b.addItem(self.img_mip_b)
+        self.img_mip_a = SmoothImageItem(); self.vb_mip_a.addItem(self.img_mip_a)
+        self._pp_vbs = (self.vb_mean_b, self.vb_mean_a, self.vb_mip_b, self.vb_mip_a)
+        for vb in self._pp_vbs:
             vb.invertY(True)
-        glw.addLabel("mean image (anatomy, full-res)", row=1, col=0)
-        glw.addLabel("slow-drift BEFORE", row=1, col=1)
-        glw.addLabel("slow-drift AFTER (shared scale)", row=1, col=2)
-        glw.addLabel("REMOVED (before − after)", row=1, col=3)
-        self.p_trace = glw.addPlot(row=2, col=0, colspan=4)
-        self.p_trace.setTitle("global-mean trace (before=grey, after=red)"); self.p_trace.showGrid(x=True, y=True, alpha=0.2)
-        self.p_psd = glw.addPlot(row=3, col=0, colspan=4)
-        self.p_psd.setTitle("global-mean PSD (log-log) — watch 60Hz & <2Hz drift")
+        for vb in self._pp_vbs[1:]:                              # link pan/zoom across all 4
+            vb.setXLink(self.vb_mean_b); vb.setYLink(self.vb_mean_b)
+        glw.addLabel("recon MEAN — BEFORE", row=1, col=0)
+        glw.addLabel("recon MEAN — AFTER (preproc)", row=1, col=1)
+        glw.addLabel("spike-window MIP — BEFORE", row=3, col=0)
+        glw.addLabel("spike-window MIP — AFTER (preproc)", row=3, col=1)
+        self.p_trace = glw.addPlot(row=4, col=0, colspan=2)
+        self.p_trace.setTitle("recon global-mean trace (before=grey, after=red)")
+        self.p_trace.showGrid(x=True, y=True, alpha=0.2)
+        self.p_psd = glw.addPlot(row=5, col=0, colspan=2)
+        self.p_psd.setTitle("recon global-mean PSD (log-log) — watch 60Hz & <2Hz drift")
         self.p_psd.setLogMode(x=True, y=True); self.p_psd.showGrid(x=True, y=True, alpha=0.2)
         V.addWidget(glw, 1)
         return w
 
-    def _build_window(self):
-        if self.cloud is None:
-            QtWidgets.QMessageBox.information(self, "No data", "Load an acquisition first."); return
-        try:
-            self._win = self.cloud.preview_window()
-        except Exception as e:
-            QtWidgets.QMessageBox.critical(self, "No window", str(e)); return
-        # full-res anatomy from Tab 1's splat cloud (not the downsampled window)
-        mlo, mhi = np.nanpercentile(self._splat_img, [1, 99.5])
-        apply_image(self.img_mean, self._splat_img.T, mlo, mhi); self.vb_mean.autoRange()
-        self.statusBar().showMessage(f"preview window {self._win.shape}", 4000)
-        self._pp_recompute()
+    def _pp_prime(self):
+        """Called when an acquisition loads — keep the tab in sync without a slow auto-render.
+        If the tuned recon mean exists, show it in the BEFORE-mean panel as an instant teaser and
+        invite a click; the full before/after recon MIP is on demand (it re-reconstructs raw)."""
+        if getattr(self, "_krig_img", None) is not None:
+            mlo, mhi = np.nanpercentile(self._krig_img, [1, 99.5])
+            apply_image(self.img_mean_b, self._krig_img.T, float(mlo), float(mhi))
+            self.vb_mean_b.autoRange()
+        if self.cloud is not None and not self.cloud.has_raw():
+            self.pp_info.setText("Loaded a bundle — the final recon MIP needs a raw .tif (Browse… "
+                                 "in Tab 1); bundles carry no frames.")
+        else:
+            self.pp_info.setText("Tab-1 recon shown (BEFORE-mean). Click Apply to reconstruct the "
+                                 "recon stack and see the spike-MIP + preprocessing before/after.")
 
     def _pp_mark_stale(self, *a):
-        if getattr(self, "_win", None) is not None:
-            self.pp_info.setText("⚠  settings changed — click 'Apply preprocessing'.")
+        if self.cloud is not None:
+            self.pp_info.setText("⚠  settings changed — click 'Apply' to re-render.")
 
     def _pp_recompute(self):
-        if getattr(self, "_win", None) is None:
-            self.pp_info.setText("Click 'Load preview window' first.")
+        if self.cloud is None:
+            self.pp_info.setText("Load an acquisition in Tab 1 first."); return
+        if not self.cloud.has_raw():
+            self.pp_info.setText("The final recon MIP reconstructs your tuned recon per-frame from "
+                                 "the RAW — load a raw .tif in Tab 1 (bundles carry no frames).")
             return
+        if getattr(self, "_ppworker", None) is not None and self._ppworker.isRunning():
+            return
+        which, kw, desc = self._method_kwargs()
+        N = int(self.mip_frames.value())
+        if which == "rbf" and N > 120:
+            r = QtWidgets.QMessageBox.question(
+                self, "Slow render",
+                f"RBF kriging is ~1 s/frame → about {N} s for {N} frames.\n"
+                "IDW / Nearest are ~30–70 ms/frame — much faster for the MIP.\n\nContinue anyway?")
+            if r != QtWidgets.QMessageBox.StandardButton.Yes:
+                return
+        pp = dict(notch=self.cb_notch.isChecked(), hp=self.cb_hp.isChecked(),
+                  hp_cut=float(self.hp_cut.value()), decardio=self.cb_dc.isChecked(),
+                  dc_band=(float(self.dc_lo.value()), float(self.dc_hi.value())),
+                  motion=self.cb_mc.isChecked())
         self.pp_apply.setEnabled(False)
-        self.pp_info.setText("⏳  Processing…")
-        QtWidgets.QApplication.processEvents()
-        try:
-            out, info = B.preprocess(self._win.copy(), fr=FR,
-                                     notch=self.cb_notch.isChecked(),
-                                     hp=self.cb_hp.isChecked(), hp_cut=float(self.hp_cut.value()),
-                                     decardio=self.cb_dc.isChecked(),
-                                     dc_band=(float(self.dc_lo.value()), float(self.dc_hi.value())),
-                                     motion=self.cb_mc.isChecked())
-            # mean-image change as a NUMBER (a <0.5% change is invisible as an image,
-            # so we report it instead of showing a redundant before/after pair)
-            mb, ma = self._win.mean(0), out.mean(0)
-            mean_chg = 100 * float(np.median(np.abs(mb - ma)) / (mb.max() - mb.min() + 1e-9))
-            # slow-drift before/after + removed
-            d0, d1 = B.drift_map(self._win, FR), B.drift_map(out, FR)
-            lev = (float(np.nanpercentile(d0, 2)), float(np.nanpercentile(d0, 99)))  # SHARED scale
-            apply_image(self.img_d0, d0.T, *lev); apply_image(self.img_d1, d1.T, *lev)
-            removed = d0 - d1                                     # bright = drift stripped here
-            apply_image(self.img_diff, removed.T, 0.0, lev[1])
-            self.vb_d0.autoRange()
-            g0 = self._win.reshape(self._win.shape[0], -1).mean(1)
-            g1 = out.reshape(out.shape[0], -1).mean(1)
-            t = np.arange(len(g0)) / FR
-            self.p_trace.clear()
-            self.p_trace.plot(t, g0 - g0.mean(), pen=pg.mkPen((150, 150, 150), width=1))
-            self.p_trace.plot(t, g1 - g1.mean(), pen=pg.mkPen((220, 40, 40), width=1))
-            f0, P0 = B.psd(g0, FR); f1, P1 = B.psd(g1, FR)
-            self.p_psd.clear()
-            self.p_psd.plot(f0[1:], P0[1:], pen=pg.mkPen((150, 150, 150), width=1))
-            self.p_psd.plot(f1[1:], P1[1:], pen=pg.mkPen((220, 40, 40), width=1))
-            mc = f"  ·  motion_rms={info['motion_rms_px']:.3f}px" if "motion_rms_px" in info else ""
-            self.pp_info.setText(
-                f"MEAN image change = {mean_chg:.2f}% (anatomy ~preserved by design — preprocessing "
-                f"cleans the SIGNAL, not the average image; the recon/kriging is what changes the image). "
-                f"Slow-drift removed: median {np.median(d0):.2f}→{np.median(d1):.2f} "
-                f"({100*(1-np.median(d1)/max(np.median(d0),1e-6)):.0f}% less){mc}.  "
-                f"Trace/PSD: grey=before, red=after — 60 Hz spike (notch), low-Hz end (high-pass).")
-        except Exception as e:
-            self.pp_info.setText(f"✗  preprocess failed: {e}")
-            self.statusBar().showMessage(f"preprocess failed: {e}", 6000)
-        finally:
-            self.pp_apply.setEnabled(True)
+        self.pp_info.setText(f"⏳  reconstructing tuned {desc} over {N} frames…")
+        import time; self._pp_t0 = time.time()
+        w = self._ppworker = _PreprocWorker(self.cloud, which, kw, 0, N, pp, self)
+        w.progress.connect(lambda i, n: self.pp_info.setText(
+            f"⏳  reconstructing {which} recon ({i}/{n} frames)…"))
+        w.done.connect(self._pp_done)
+        w.failed.connect(self._pp_failed)
+        w.finished.connect(lambda: setattr(self, "_ppworker", None))
+        w.start()
+
+    def _pp_done(self, R):
+        import time
+        mb, ma, pb, pa = R["mean_b"], R["mean_a"], R["mip_b"], R["mip_a"]
+        # MEAN panels share one window; MIP panels share their own (different value range)
+        mlev = tuple(float(x) for x in np.nanpercentile(mb, [1, 99.5]))
+        plev = (0.0, float(np.nanpercentile(pb, 99.5)) + 1e-9)
+        apply_image(self.img_mean_b, mb.T, *mlev); apply_image(self.img_mean_a, ma.T, *mlev)
+        apply_image(self.img_mip_b, pb.T, *plev); apply_image(self.img_mip_a, pa.T, *plev)
+        self.vb_mean_b.autoRange()
+        t = np.arange(len(R["g0"])) / FR
+        self.p_trace.clear()
+        self.p_trace.plot(t, R["g0"] - R["g0"].mean(), pen=pg.mkPen((150, 150, 150), width=1))
+        self.p_trace.plot(t, R["g1"] - R["g1"].mean(), pen=pg.mkPen((220, 40, 40), width=1))
+        self.p_psd.clear()
+        self.p_psd.plot(R["f0"][1:], R["P0"][1:], pen=pg.mkPen((150, 150, 150), width=1))
+        self.p_psd.plot(R["f1"][1:], R["P1"][1:], pen=pg.mkPen((220, 40, 40), width=1))
+        dt = time.time() - getattr(self, "_pp_t0", time.time())
+        s0, s1 = R["spike"]; info = R["info"]
+        mc = f"  ·  motion_rms={info['motion_rms_px']:.3f}px" if "motion_rms_px" in info else ""
+        head = (f"✓  tuned recon over {R['N']} frames  ·  spike-window MIP = frames {s0}–{s1}  ·  "
+                f"trace/PSD grey=before red=after — 60 Hz spike (notch), low-Hz end (high-pass)"
+                f"{mc}  ({dt:.1f}s).  ")
+        # a 2 Hz high-pass needs ~1/cutoff s (~FR/cutoff frames) to settle; over a short window the
+        # transient fakes a big MEAN shift — flag it rather than mislabel it "anatomy preserved".
+        settle = FR / max(float(self.hp_cut.value()), 0.1)
+        if self.cb_hp.isChecked() and R["N"] < settle:
+            self.pp_info.setText(head + f"⚠ MEAN change {R['mean_chg']:.1f}% is mostly the high-pass "
+                                 f"TRANSIENT — it needs ≥~{int(settle)} frames to settle; raise MIP "
+                                 f"frames for a clean before/after.")
+        else:
+            self.pp_info.setText(head + f"MEAN change {R['mean_chg']:.2f}% — anatomy ~preserved by "
+                                 f"design (preprocessing cleans the trace; the MIP shows the flash).")
+        self.pp_apply.setEnabled(True)
+
+    def _pp_failed(self, msg):
+        self.pp_info.setText(f"✗  preprocess failed: {msg}")
+        self.statusBar().showMessage(f"preprocess failed: {msg}", 6000)
+        self.pp_apply.setEnabled(True)
 
     # ========================= Spikes & SNR (ROI) tab ====================== #
     def _build_snr_tab(self):

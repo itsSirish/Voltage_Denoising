@@ -373,6 +373,35 @@ class Cloud:
                 progress(f + 1, F)
         return out
 
+    def recon_stack(self, which, w0, w1, progress=None, **kw):
+        """Per-frame FULL-GRID recon of raw frames [w0, w1) with the current method+params →
+        (F, fy, fx) stack. This is the tuned recon as a temporal MOVIE, so the preprocessing tab
+        can clean it (notch / high-pass / de-cardio) and show the final recon MEAN + spike-window
+        MIP before vs after. Same single-frame recon as roi_series/perframe_from_raw but kept as
+        a stack instead of averaged/queried. Cost ≈ F × one full-grid solve (idw/nearest ~30–70
+        ms/frame, RBF ~1 s/frame), so the GUI runs it on a worker thread. Needs a raw load."""
+        if not self.has_raw():
+            raise RuntimeError("recon_stack needs a raw .tif load (bundle has no frames)")
+        from geometry import read_window, build_scan_model, positions
+        P = self._P
+        series = read_window(self.raw_tif, int(w0), int(w1))   # read_window end is ABSOLUTE
+        dl = P["preprocessing"]["drop_lines"]
+        if dl > 0:
+            series = series[:, :, dl:, :]
+        _, _, n_lines, n_line = series.shape
+        sm, n_y, n_x, up, amp, phase = build_scan_model(P, n_lines, n_line)
+        solver = {"rbf": self._rbf_pts, "ok": self._ok_pts,
+                  "idw": self._idw_pts, "nearest": self._nearest_pts}[which]
+        F = len(series)
+        out = np.empty((F, self.fy, self.fx), np.float32)
+        for f in range(F):
+            v, u, s = positions(series[f], sm, amp, phase)
+            pts = np.column_stack([v.ravel(), u.ravel()]).astype(np.float64)
+            out[f] = solver(pts, s.ravel().astype(np.float64), query=None, **kw)   # full grid
+            if progress is not None:
+                progress(f + 1, F)
+        return out
+
     def preview_window(self):
         """The shipped splatted preview window (T,h,w) for the preprocessing tab."""
         if self.window is None:
