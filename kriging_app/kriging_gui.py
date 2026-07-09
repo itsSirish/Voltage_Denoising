@@ -55,9 +55,9 @@ def _ispin(lo, hi, val, w=120):
 Signal = getattr(QtCore, "Signal", None) or QtCore.pyqtSignal
 
 
-# Colormap for every image panel. Default is a blue→red map ('turbo') per user request;
-# switchable live via the View toolbar dropdown. Built from matplotlib so any cmap name works.
-CMAP_NAME = "turbo"
+# Colormap for every image panel. Default 'magma' (the tuned-recon look: dark-purple background,
+# magenta/red mid, orange cells) — switchable live via the View toolbar dropdown; LUT from matplotlib.
+CMAP_NAME = "magma"
 
 
 def _lut(name=None):
@@ -282,7 +282,7 @@ class KrigGui(QtWidgets.QMainWindow):
         tb = self.addToolBar("View")
         tb.addWidget(QtWidgets.QLabel(" colormap: "))
         self.cmap_combo = QtWidgets.QComboBox()
-        self.cmap_combo.addItems(["turbo", "jet", "coolwarm", "bwr", "magma", "viridis", "gray"])
+        self.cmap_combo.addItems(["magma", "inferno", "plasma", "viridis", "turbo", "coolwarm", "gray"])
         self.cmap_combo.setCurrentText(CMAP_NAME)
         self.cmap_combo.setToolTip("Colormap for all recon / preproc / MIP image panels.")
         self.cmap_combo.currentTextChanged.connect(SmoothImageItem.set_colormap)
@@ -779,13 +779,12 @@ class KrigGui(QtWidgets.QMainWindow):
         self.btn_final.setEnabled(self.cloud is not None and self.cloud.has_raw())
 
     def _shared_levels(self):
-        """ONE contrast window for BOTH panels, taken from the splat reference. The splat and
-        the recon are the same underlying values (both clipped to vals.min/max), so mapping them
-        through the magma LUT with the SAME (lo,hi) makes equal values = equal colors. Clipping
-        each panel to its OWN percentiles (the old bug) made the identical LUT look like two
-        different colormaps — the 'reference splat colors don't match' report. Splat is the
-        reference basis so the scale stays stable when you switch recon method."""
-        ref = self._splat_img
+        """ONE contrast window for BOTH panels, taken from the RECON (tuned) panel. Both panels
+        map through the SAME (lo,hi) so equal values = equal colors (clipping each to its own
+        percentiles was the old 'colors don't match' bug). Basing the window on the recon — not
+        the splat — gives magma its dark-purple→orange 'tuned' look; the splat's brighter/narrower
+        distribution pushed magma into the washed-out orange."""
+        ref = self._krig_img if getattr(self, "_krig_img", None) is not None else self._splat_img
         lo, hi = np.nanpercentile(ref, [self.clip_lo.value(), self.clip_hi.value()])
         return float(lo), float(hi)
 
