@@ -12,6 +12,7 @@ Run:
 """
 import os, sys, glob, traceback
 import numpy as np
+import scipy.ndimage as ndi
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
@@ -252,19 +253,21 @@ class KrigGui(QtWidgets.QMainWindow):
         _nl.setWordWrap(True); fnear.addRow(_nl)
         L.addWidget(self.gnear)
 
-        # --- per-frame preview: render the method PER FRAME (de-blocked), not the single
-        #     frozen mean cloud (which bakes in the scan-row Voronoi blockiness) ---
-        self.pf_preview = QtWidgets.QCheckBox("Per-frame preview (de-blocked)")
-        self.pf_preview.setChecked(True)
-        self.pf_preview.setToolTip(
-            "ON (default): Recompute reconstructs the method at each of the K baked anchor "
-            "EOD-phase position sets and averages — the SAME mean values, just dithered "
-            "positions — so the scan-row/Voronoi BLOCKINESS of the single frozen cloud is "
-            "washed out while staying clean. Fast (K solves) and works on example bundles "
-            "too. OFF: the instant single mean cloud (blocky but sharp). Use ✨Final render "
-            "for the highest-quality from-raw temporal average.")
-        self.pf_preview.stateChanged.connect(self._mark_stale)
-        L.addWidget(self.pf_preview)
+        # --- smoothness: a gaussian post-blur that de-grains/de-blocks the single-cloud
+        #     recon the same way splat's gaussian spread does — cheap, checkerboard-free
+        #     (per-frame ANCHOR averaging left medium-scale blocks; a blur does not) ---
+        sm_row = QtWidgets.QWidget(); sml = QtWidgets.QHBoxLayout(sm_row)
+        sml.setContentsMargins(0, 0, 0, 0)
+        self.smooth_px = LabeledSlider(0.0, 3.0, 1.0, dec=2)
+        self.smooth_px.setToolTip(
+            "Gaussian post-blur (px) applied to the recon — mimics the splatting gaussian "
+            "spread that makes the SPLAT reference smooth.\n"
+            "0 = raw single mean cloud (grainy/blocky); ~1.0 = smooth, de-grained, cells "
+            "clear; higher = softer. This is the cheap, checkerboard-free de-blocker "
+            "(unlike per-frame anchor averaging, which left medium-scale blocks).")
+        self.smooth_px.valueChanged.connect(self._mark_stale)
+        sml.addWidget(QtWidgets.QLabel("smooth (blur px)")); sml.addWidget(self.smooth_px, 1)
+        L.addWidget(sm_row)
 
         # --- MANUAL recompute (no laggy auto-update) ---
         self.btn_recompute = QtWidgets.QPushButton("↻  Recompute")
@@ -476,15 +479,13 @@ class KrigGui(QtWidgets.QMainWindow):
         t0 = time.time()
         try:
             which, kw, desc = self._method_kwargs()
-            per_frame = self.pf_preview.isChecked() and self.cloud.has_perframe()
-            if per_frame:
-                img = self.cloud.perframe_anchor(which, post_sigma=0.7, **kw)
-                desc = f"per-frame (de-blocked, K anchors) · {desc}"
-            else:
-                single = {"rbf": self.cloud.rbf, "ok": self.cloud.ok,
-                          "idw": self.cloud.idw, "nearest": lambda **k: self.cloud.nearest()}[which]
-                img = single(**kw)
-                desc = f"single cloud · {desc}"
+            single = {"rbf": self.cloud.rbf, "ok": self.cloud.ok,
+                      "idw": self.cloud.idw, "nearest": lambda **k: self.cloud.nearest()}[which]
+            img = single(**kw)
+            s = float(self.smooth_px.value())
+            if s > 0:
+                img = ndi.gaussian_filter(img.astype(np.float32), s)
+                desc = f"{desc}  +blur {s:g}px"
             self._krig_img = img
             self._redraw()
             dt = (time.time() - t0) * 1000
@@ -526,6 +527,10 @@ class KrigGui(QtWidgets.QMainWindow):
             which, kw, dbase = self._method_kwargs()
             img = self.cloud.perframe_from_raw(which, nframes=N, progress=prog, **kw)
             desc = f"per-frame {dbase}"
+            s = float(self.smooth_px.value())
+            if s > 0:
+                img = ndi.gaussian_filter(img.astype(np.float32), s)
+                desc = f"{desc}  +blur {s:g}px"
             self._krig_img = img
             self._redraw()
             dt = time.time() - t0

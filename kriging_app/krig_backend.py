@@ -186,34 +186,6 @@ class Cloud:
             out = ndi.gaussian_filter(out, float(post_sigma))
         return np.clip(out, self.lo, self.hi).astype(np.float32)
 
-    def perframe_anchor(self, which="rbf", post_sigma=0.7, progress=None, **kw):
-        """De-blocked preview render for ANY method: reconstruct each of the K baked anchor
-        position sets (v_anchors = dithered EOD phases, shared u) using the DENOISED MEAN
-        values, then average. This washes out the single-frozen-cloud Voronoi/scan-row
-        BLOCKINESS (positions dithered) WITHOUT the raw per-frame noise (mean values) — so
-        it is fast (~K solves), clean, AND works on bundles (no raw needed). A light
-        post_sigma blur removes the residual patchiness from having only K discrete phases.
-        Falls back to the single mean cloud if no anchors are present.
-        which='rbf'|'ok'|'idw'|'nearest' with that method's kwargs."""
-        single = {"rbf": lambda: self.rbf(**kw), "ok": lambda: self.ok(**kw),
-                  "idw": lambda: self.idw(**kw), "nearest": lambda: self.nearest()}
-        if not self.has_perframe():
-            return single[which]()
-        solver = {"rbf": self._rbf_pts, "ok": self._ok_pts,
-                  "idw": self._idw_pts, "nearest": self._nearest_pts}[which]
-        u = self.pts[:, 1]
-        acc = np.zeros((self.fy, self.fx), np.float64)
-        K = len(self.v_anchors)
-        for i, v in enumerate(self.v_anchors):
-            pts = np.column_stack([v, u])
-            acc += solver(pts, self.vals, **kw)
-            if progress is not None:
-                progress(i + 1, K)
-        out = acc / K
-        if post_sigma and post_sigma > 0:
-            out = ndi.gaussian_filter(out, float(post_sigma))
-        return np.clip(out, self.lo, self.hi).astype(np.float32)
-
     def idw(self, power=2.0, k=8):
         """Inverse-distance weighting on the mean cloud, using the cached kNN geometry.
         weight = 1/d^power over the k nearest samples; an exact hit (d==0) takes that
