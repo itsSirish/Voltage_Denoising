@@ -694,6 +694,17 @@ class KrigGui(QtWidgets.QMainWindow):
         self.btn_recompute.setEnabled(True)
         self.btn_final.setEnabled(self.cloud is not None and self.cloud.has_raw())
 
+    def _shared_levels(self):
+        """ONE contrast window for BOTH panels, taken from the splat reference. The splat and
+        the recon are the same underlying values (both clipped to vals.min/max), so mapping them
+        through the magma LUT with the SAME (lo,hi) makes equal values = equal colors. Clipping
+        each panel to its OWN percentiles (the old bug) made the identical LUT look like two
+        different colormaps — the 'reference splat colors don't match' report. Splat is the
+        reference basis so the scale stays stable when you switch recon method."""
+        ref = self._splat_img
+        lo, hi = np.nanpercentile(ref, [self.clip_lo.value(), self.clip_hi.value()])
+        return float(lo), float(hi)
+
     def _redraw(self, *a):
         if getattr(self, "_krig_img", None) is None:
             return
@@ -702,7 +713,8 @@ class KrigGui(QtWidgets.QMainWindow):
             lim = float(np.nanpercentile(np.abs(d), 99)) + 1e-9
             apply_image(self.img_krig, d.T, -lim, lim)
         else:
-            self._set_image(self.img_krig, self.vb_krig, self._krig_img)
+            lo, hi = self._shared_levels()
+            apply_image(self.img_krig, self._krig_img.T, lo, hi)
         self._refresh_levels()
 
     def _set_image(self, item, vb, img, autorange=False):
@@ -712,11 +724,11 @@ class KrigGui(QtWidgets.QMainWindow):
             vb.autoRange()
 
     def _refresh_levels(self, *a):
-        if getattr(self, "_splat_img", None) is not None:
-            lo, hi = np.nanpercentile(self._splat_img, [self.clip_lo.value(), self.clip_hi.value()])
-            apply_image(self.img_splat, self._splat_img.T, lo, hi)
+        if getattr(self, "_splat_img", None) is None:
+            return
+        lo, hi = self._shared_levels()                       # shared window -> matched colors
+        apply_image(self.img_splat, self._splat_img.T, lo, hi)
         if getattr(self, "_krig_img", None) is not None and not self.show_diff.isChecked():
-            lo, hi = np.nanpercentile(self._krig_img, [self.clip_lo.value(), self.clip_hi.value()])
             apply_image(self.img_krig, self._krig_img.T, lo, hi)
 
     def _save_clicked(self):
