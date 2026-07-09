@@ -35,13 +35,21 @@ recon. Four methods:
 - **IDW** — inverse-distance weighting: `power p`, `neighbors k` (sharp, cheap).
 - **Nearest** — k=1 Voronoi (sharpest, noisiest, no params).
 
-Lower nugget / smoothing → sharper but grainier; higher → smoother. The **smooth (blur
-px)** slider is a gaussian post-blur that de-grains the single mean cloud the same way
-splatting's gaussian spread does — the clean, instant, recommended look. For a
-reference-quality render, **✨ Final render** reconstructs N raw frames from their own
-positions+values and averages them (runs on a background thread with a progress bar).
+Lower nugget / smoothing → sharper but grainier; higher → smoother. Two de-blockers:
+
+- **preview frames** (next to Recompute) — `1` = instant single mean cloud + the **smooth
+  (blur px)** gaussian post-blur (de-grains the single cloud the way splatting's gaussian
+  spread does — the clean, instant default). `>1` = a **de-blocked per-frame preview**:
+  reconstructs that many raw frames from their OWN EOD positions and averages them, washing
+  out the single-EOD-phase Voronoi blockiness (especially for IDW / Nearest). The `>1` path
+  runs on the background worker thread (progress in the status line, no freeze) and needs a
+  raw `.tif` load; bundles fall back to single + blur. 12–48 frames is a good quick de-block.
+- **✨ Final render** + **Final render frames** — the same per-frame engine for a big
+  reference-quality render (500–1000 frames) behind a progress dialog.
+
 The "sharpness" readout is the std of the Laplacian (compare *recon-to-recon*; splatting's
-value is inflated by the bars). `recon − splat` diff toggle + Save TIFF.
+value is inflated by the bars — and note it also rewards *noise*, so read it alongside the
+image). `recon − splat` diff toggle + Save TIFF.
 
 **Tab 2 — Preprocessing (temporal).** Auto-loads with the acquisition. Toggle
 **Notch 60/120/180**, **High-pass** (+cutoff), **De-cardio** (+band), **Motion-correct**.

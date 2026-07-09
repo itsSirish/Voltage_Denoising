@@ -345,9 +345,24 @@ class KrigGui(QtWidgets.QMainWindow):
         sml.addWidget(QtWidgets.QLabel("smooth (blur px)")); sml.addWidget(self.smooth_px, 1)
         L.addWidget(sm_row)
 
-        # (Live Recompute is always the single mean cloud + the blur above — the DENOISED
-        # navg values are ~3x cleaner than raw per-frame, so single+blur beats per-frame
-        # preview AND is instant. Per-frame lives on the on-demand 'Final render' button.)
+        # --- preview frames: 1 = instant single cloud + blur; >1 = de-BLOCKED per-frame ---
+        #     (the single mean cloud sits at one EOD phase → Voronoi blockiness; reconstructing
+        #     several frames from their OWN positions and averaging washes it out. The >1 path
+        #     runs on the background worker thread — the old in-loop processEvents version of this
+        #     control was the macOS SIGTRAP, so it now never pumps Qt's paint from the solve.)
+        pf_row = QtWidgets.QWidget(); pfl = QtWidgets.QHBoxLayout(pf_row); pfl.setContentsMargins(0, 0, 0, 0)
+        self.preview_frames = _ispin(1, 2200, 1, w=70)
+        self.preview_frames.setToolTip(
+            "Frames the live Recompute reconstructs.\n"
+            "1 = instant single mean cloud + the blur above.\n"
+            ">1 = de-BLOCKED per-frame preview: reconstruct that many raw frames from their OWN "
+            "EOD positions and AVERAGE them → washes out the single-EOD-phase Voronoi blockiness "
+            "(especially for IDW / Nearest). Runs on a background thread (no freeze, no crash); "
+            "~30–70 ms/frame for IDW/Nearest, ~1 s/frame for RBF, so 12–48 is a good quick "
+            "de-block. Needs a raw .tif load — bundles fall back to single + blur.")
+        self.preview_frames.valueChanged.connect(self._mark_stale)
+        pfl.addWidget(QtWidgets.QLabel("preview frames")); pfl.addWidget(self.preview_frames); pfl.addStretch(1)
+        L.addWidget(pf_row)
 
         # --- MANUAL recompute (no laggy auto-update) ---
         self.btn_recompute = QtWidgets.QPushButton("↻  Recompute")
@@ -557,6 +572,15 @@ class KrigGui(QtWidgets.QMainWindow):
         if self.cloud is None:
             self.lbl_status.setText("Load an acquisition first.")
             return
+        # 'preview frames' > 1 → de-blocked per-frame preview on the background worker thread.
+        N = int(self.preview_frames.value())
+        if N > 1:
+            if self.cloud.has_raw():
+                self._start_preview_perframe(N)
+                return
+            self.statusBar().showMessage(
+                "preview frames >1 needs a raw .tif (bundle has none) — showing single cloud + blur",
+                5000)
         import time
         # show the "processing" state and force a repaint BEFORE the heavy solve
         self.btn_recompute.setEnabled(False)
@@ -587,6 +611,26 @@ class KrigGui(QtWidgets.QMainWindow):
         finally:
             self.btn_recompute.setEnabled(True)
             self.btn_recompute.setStyleSheet(BTN_READY)
+
+    def _start_preview_perframe(self, N):
+        """De-blocked LIVE preview: per-frame reconstruct N raw frames + average, on the same
+        background worker as Final render (no event-loop pumping). Progress goes to the status
+        label — non-modal — so it feels like a preview, not a blocking export."""
+        if getattr(self, "_worker", None) is not None and self._worker.isRunning():
+            return                                          # a render is already running
+        import time
+        which, kw, dbase = self._method_kwargs()
+        blur = float(self.smooth_px.value())
+        self.btn_recompute.setEnabled(False); self.btn_final.setEnabled(False)
+        self.lbl_status.setText(f"⏳  per-frame preview (0/{N})…")
+        self.lbl_status.setStyleSheet("color: rgb(120,60,180);")
+        self._render_t0 = time.time()
+        w = self._worker = _PerFrameWorker(self.cloud, which, N, kw, blur, self)
+        w.progress.connect(lambda i, n: self.lbl_status.setText(f"⏳  per-frame preview ({i}/{n})…"))
+        w.done.connect(lambda img: self._render_done(img, None, dbase, N))
+        w.failed.connect(lambda msg: self._render_failed(msg, None))
+        w.finished.connect(lambda: setattr(self, "_worker", None))
+        w.start()
 
     def _final_render(self):
         """Smooth reference-quality render: reconstruct each of N raw frames from its own
@@ -619,7 +663,8 @@ class KrigGui(QtWidgets.QMainWindow):
 
     def _render_done(self, img, dlg, dbase, N):
         import time
-        dlg.close()
+        if dlg is not None:
+            dlg.close()
         desc = f"per-frame {dbase}"
         s = float(self.smooth_px.value())
         if s > 0:
@@ -631,16 +676,23 @@ class KrigGui(QtWidgets.QMainWindow):
             f"{desc}\nsmooth per-frame render over {N} frames  ·  "
             f"sharpness  splat={sharpness(self._splat_img):.1f}  "
             f"recon={sharpness(img):.1f}  (lower = smoother)")
-        self.lbl_status.setText(f"✓  Smooth render done  ({dt:.1f}s, {N} frames)")
+        self.lbl_status.setText(f"✓  per-frame render done  ({dt:.1f}s, {N} frames)")
         self.lbl_status.setStyleSheet("color: rgb(30,140,60);")
-        self.btn_final.setEnabled(True); self.btn_recompute.setEnabled(True)
+        self._end_render()
 
     def _render_failed(self, msg, dlg):
-        dlg.close()
+        if dlg is not None:
+            dlg.close()
         self.lbl_status.setText(f"✗  render failed: {msg}")
         self.lbl_status.setStyleSheet("color: rgb(200,40,40);")
-        self.statusBar().showMessage(f"final render failed: {msg}", 6000)
-        self.btn_final.setEnabled(True); self.btn_recompute.setEnabled(True)
+        self.statusBar().showMessage(f"per-frame render failed: {msg}", 6000)
+        self._end_render()
+
+    def _end_render(self):
+        """Re-enable the buttons after a per-frame render (preview or final). Final render stays
+        enabled only when a raw .tif is loaded (bundles carry no frames)."""
+        self.btn_recompute.setEnabled(True)
+        self.btn_final.setEnabled(self.cloud is not None and self.cloud.has_raw())
 
     def _redraw(self, *a):
         if getattr(self, "_krig_img", None) is None:
