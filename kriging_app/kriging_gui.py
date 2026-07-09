@@ -269,6 +269,22 @@ class KrigGui(QtWidgets.QMainWindow):
         sml.addWidget(QtWidgets.QLabel("smooth (blur px)")); sml.addWidget(self.smooth_px, 1)
         L.addWidget(sm_row)
 
+        pv_row = QtWidgets.QWidget(); pvl = QtWidgets.QHBoxLayout(pv_row)
+        pvl.setContentsMargins(0, 0, 0, 0)
+        self.pf_frames = _ispin(1, 500, 1, w=64)
+        self.pf_frames.setToolTip(
+            "How Recompute renders:\n"
+            "  1  = single mean cloud + the blur above (DENOISED navg values → cleanest & "
+            "instant; recommended).\n"
+            "  >1 = reconstruct that many raw frames from their own positions/values and "
+            "average (needs a raw load). This de-blocks by dithering positions but uses "
+            "RAW per-frame values, so it is NOISIER than single+blur unless the count is "
+            "very high (~500+). Frame clouds are cached so re-tuning is faster.")
+        self.pf_frames.valueChanged.connect(self._mark_stale)
+        pvl.addWidget(QtWidgets.QLabel("preview frames")); pvl.addWidget(self.pf_frames)
+        pvl.addStretch(1)
+        L.addWidget(pv_row)
+
         # --- MANUAL recompute (no laggy auto-update) ---
         self.btn_recompute = QtWidgets.QPushButton("↻  Recompute")
         self.btn_recompute.setStyleSheet(BTN_READY)
@@ -479,9 +495,19 @@ class KrigGui(QtWidgets.QMainWindow):
         t0 = time.time()
         try:
             which, kw, desc = self._method_kwargs()
-            single = {"rbf": self.cloud.rbf, "ok": self.cloud.ok,
-                      "idw": self.cloud.idw, "nearest": lambda **k: self.cloud.nearest()}[which]
-            img = single(**kw)
+            nfr = int(self.pf_frames.value())
+            if nfr > 1 and self.cloud.has_raw():
+                def prog(i, n):
+                    self.lbl_status.setText(f"⏳  per-frame {i}/{n}…")
+                    QtWidgets.QApplication.processEvents()
+                img = self.cloud.perframe_from_raw(which, nframes=nfr, progress=prog, **kw)
+                desc = f"per-frame {nfr}fr · {desc}"
+            else:
+                single = {"rbf": self.cloud.rbf, "ok": self.cloud.ok,
+                          "idw": self.cloud.idw, "nearest": lambda **k: self.cloud.nearest()}[which]
+                img = single(**kw)
+                if nfr > 1:
+                    desc = f"single cloud (load raw for per-frame) · {desc}"
             s = float(self.smooth_px.value())
             if s > 0:
                 img = ndi.gaussian_filter(img.astype(np.float32), s)
