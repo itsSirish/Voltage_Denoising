@@ -252,6 +252,20 @@ class KrigGui(QtWidgets.QMainWindow):
         _nl.setWordWrap(True); fnear.addRow(_nl)
         L.addWidget(self.gnear)
 
+        # --- per-frame preview: render the method PER FRAME (de-blocked), not the single
+        #     frozen mean cloud (which bakes in the scan-row Voronoi blockiness) ---
+        self.pf_preview = QtWidgets.QCheckBox("Per-frame preview (de-blocked)")
+        self.pf_preview.setChecked(True)
+        self.pf_preview.setToolTip(
+            "ON (default): Recompute reconstructs the method at each of the K baked anchor "
+            "EOD-phase position sets and averages — the SAME mean values, just dithered "
+            "positions — so the scan-row/Voronoi BLOCKINESS of the single frozen cloud is "
+            "washed out while staying clean. Fast (K solves) and works on example bundles "
+            "too. OFF: the instant single mean cloud (blocky but sharp). Use ✨Final render "
+            "for the highest-quality from-raw temporal average.")
+        self.pf_preview.stateChanged.connect(self._mark_stale)
+        L.addWidget(self.pf_preview)
+
         # --- MANUAL recompute (no laggy auto-update) ---
         self.btn_recompute = QtWidgets.QPushButton("↻  Recompute")
         self.btn_recompute.setStyleSheet(BTN_READY)
@@ -429,6 +443,26 @@ class KrigGui(QtWidgets.QMainWindow):
             self.lbl_status.setStyleSheet("color: rgb(200,120,0);")
             self.btn_recompute.setStyleSheet(BTN_STALE)
 
+    def _method_kwargs(self):
+        """(which, kwargs, desc) for the current method + params — shared by the single-cloud
+        preview, the per-frame preview, and the final render (one source of truth)."""
+        i = self.method_combo.currentIndex()
+        if i == 0:
+            kw = dict(kernel=self.rbf_kernel.currentText(), epsilon=float(self.rbf_eps.value()),
+                      smoothing=float(self.rbf_smooth.value()), k=int(self.rbf_k.value()))
+            return "rbf", kw, (f"RBF {kw['kernel']} eps={kw['epsilon']:g} "
+                               f"nug={kw['smoothing']:g} k={kw['k']}")
+        if i == 1:
+            sill = float(self.cloud.vals.var()) * float(self.ok_sill.value())
+            kw = dict(model=self.ok_model.currentText(), nugget=float(self.ok_nugget.value()) * sill,
+                      sill=sill, rng=float(self.ok_range.value()), k=int(self.ok_k.value()))
+            return "ok", kw, (f"OK {kw['model']} nug={self.ok_nugget.value():.0%}·sill "
+                              f"range={kw['rng']:g}px k={kw['k']}")
+        if i == 2:
+            kw = dict(power=float(self.idw_power.value()), k=int(self.idw_k.value()))
+            return "idw", kw, f"IDW power={kw['power']:g} k={kw['k']}"
+        return "nearest", {}, "Nearest (Voronoi) k=1"
+
     def _recompute(self):
         if self.cloud is None:
             self.lbl_status.setText("Load an acquisition first.")
@@ -441,26 +475,16 @@ class KrigGui(QtWidgets.QMainWindow):
         QtWidgets.QApplication.processEvents()
         t0 = time.time()
         try:
-            i = self.method_combo.currentIndex()
-            if i == 0:
-                img = self.cloud.rbf(self.rbf_kernel.currentText(), epsilon=float(self.rbf_eps.value()),
-                                     smoothing=float(self.rbf_smooth.value()), k=int(self.rbf_k.value()))
-                desc = (f"RBF {self.rbf_kernel.currentText()} eps={self.rbf_eps.value():g} "
-                        f"nug={self.rbf_smooth.value():g} k={self.rbf_k.value()}")
-            elif i == 1:
-                sill = float(self.cloud.vals.var()) * float(self.ok_sill.value())
-                nug = float(self.ok_nugget.value()) * sill
-                img = self.cloud.ok(self.ok_model.currentText(), nugget=nug, sill=sill,
-                                    rng=float(self.ok_range.value()), k=int(self.ok_k.value()))
-                desc = (f"OK {self.ok_model.currentText()} nug={self.ok_nugget.value():.0%}·sill "
-                        f"sill={self.ok_sill.value():g}×var range={self.ok_range.value():g}px "
-                        f"k={self.ok_k.value()}")
-            elif i == 2:
-                img = self.cloud.idw(power=float(self.idw_power.value()), k=int(self.idw_k.value()))
-                desc = f"IDW power={self.idw_power.value():g} k={self.idw_k.value()}"
+            which, kw, desc = self._method_kwargs()
+            per_frame = self.pf_preview.isChecked() and self.cloud.has_perframe()
+            if per_frame:
+                img = self.cloud.perframe_anchor(which, post_sigma=0.7, **kw)
+                desc = f"per-frame (de-blocked, K anchors) · {desc}"
             else:
-                img = self.cloud.nearest()
-                desc = "Nearest (Voronoi) k=1"
+                single = {"rbf": self.cloud.rbf, "ok": self.cloud.ok,
+                          "idw": self.cloud.idw, "nearest": lambda **k: self.cloud.nearest()}[which]
+                img = single(**kw)
+                desc = f"single cloud · {desc}"
             self._krig_img = img
             self._redraw()
             dt = (time.time() - t0) * 1000
@@ -483,7 +507,6 @@ class KrigGui(QtWidgets.QMainWindow):
         if self.cloud is None or not self.cloud.has_raw():
             return
         import time
-        mi = self.method_combo.currentIndex()
         N = int(self.final_frames.value())
         dlg = QtWidgets.QProgressDialog(
             f"Rendering smooth per-frame recon ({N} frames)…", None, 0, N, self)
@@ -500,32 +523,9 @@ class KrigGui(QtWidgets.QMainWindow):
         QtWidgets.QApplication.processEvents()
         t0 = time.time()
         try:
-            if mi == 0:
-                kernel = self.rbf_kernel.currentText()
-                img = self.cloud.perframe_from_raw(
-                    "rbf", nframes=N, progress=prog, kernel=kernel,
-                    epsilon=float(self.rbf_eps.value()), smoothing=float(self.rbf_smooth.value()),
-                    k=int(self.rbf_k.value()))
-                desc = (f"per-frame RBF {kernel} eps={self.rbf_eps.value():g} "
-                        f"nug={self.rbf_smooth.value():g} k={self.rbf_k.value()}")
-            elif mi == 1:
-                sill = float(self.cloud.vals.var()) * float(self.ok_sill.value())
-                nug = float(self.ok_nugget.value()) * sill
-                img = self.cloud.perframe_from_raw(
-                    "ok", nframes=N, progress=prog, model=self.ok_model.currentText(),
-                    nugget=nug, sill=sill, rng=float(self.ok_range.value()),
-                    k=int(self.ok_k.value()))
-                desc = (f"per-frame OK {self.ok_model.currentText()} "
-                        f"nug={self.ok_nugget.value():.0%}·sill range={self.ok_range.value():g}px "
-                        f"k={self.ok_k.value()}")
-            elif mi == 2:
-                img = self.cloud.perframe_from_raw(
-                    "idw", nframes=N, progress=prog,
-                    power=float(self.idw_power.value()), k=int(self.idw_k.value()))
-                desc = f"per-frame IDW power={self.idw_power.value():g} k={self.idw_k.value()}"
-            else:
-                img = self.cloud.perframe_from_raw("nearest", nframes=N, progress=prog)
-                desc = "per-frame Nearest (Voronoi) k=1"
+            which, kw, dbase = self._method_kwargs()
+            img = self.cloud.perframe_from_raw(which, nframes=N, progress=prog, **kw)
+            desc = f"per-frame {dbase}"
             self._krig_img = img
             self._redraw()
             dt = time.time() - t0

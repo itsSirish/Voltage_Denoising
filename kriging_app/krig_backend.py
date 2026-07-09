@@ -186,6 +186,34 @@ class Cloud:
             out = ndi.gaussian_filter(out, float(post_sigma))
         return np.clip(out, self.lo, self.hi).astype(np.float32)
 
+    def perframe_anchor(self, which="rbf", post_sigma=0.7, progress=None, **kw):
+        """De-blocked preview render for ANY method: reconstruct each of the K baked anchor
+        position sets (v_anchors = dithered EOD phases, shared u) using the DENOISED MEAN
+        values, then average. This washes out the single-frozen-cloud Voronoi/scan-row
+        BLOCKINESS (positions dithered) WITHOUT the raw per-frame noise (mean values) — so
+        it is fast (~K solves), clean, AND works on bundles (no raw needed). A light
+        post_sigma blur removes the residual patchiness from having only K discrete phases.
+        Falls back to the single mean cloud if no anchors are present.
+        which='rbf'|'ok'|'idw'|'nearest' with that method's kwargs."""
+        single = {"rbf": lambda: self.rbf(**kw), "ok": lambda: self.ok(**kw),
+                  "idw": lambda: self.idw(**kw), "nearest": lambda: self.nearest()}
+        if not self.has_perframe():
+            return single[which]()
+        solver = {"rbf": self._rbf_pts, "ok": self._ok_pts,
+                  "idw": self._idw_pts, "nearest": self._nearest_pts}[which]
+        u = self.pts[:, 1]
+        acc = np.zeros((self.fy, self.fx), np.float64)
+        K = len(self.v_anchors)
+        for i, v in enumerate(self.v_anchors):
+            pts = np.column_stack([v, u])
+            acc += solver(pts, self.vals, **kw)
+            if progress is not None:
+                progress(i + 1, K)
+        out = acc / K
+        if post_sigma and post_sigma > 0:
+            out = ndi.gaussian_filter(out, float(post_sigma))
+        return np.clip(out, self.lo, self.hi).astype(np.float32)
+
     def idw(self, power=2.0, k=8):
         """Inverse-distance weighting on the mean cloud, using the cached kNN geometry.
         weight = 1/d^power over the k nearest samples; an exact hit (d==0) takes that
@@ -282,38 +310,54 @@ class Cloud:
         _, idx = cKDTree(pts).query(self.query, k=1)
         return val[idx].reshape(self.fy, self.fx)
 
-    def perframe_from_raw(self, which="rbf", nframes=48, progress=None, **kw):
-        """SMOOTH reference-quality recon straight from the raw tif: reconstruct EACH of
-        `nframes` frames from its OWN sample positions AND values, then average the images.
-        which='rbf' (kernel/epsilon/smoothing/k), 'ok' (model/nugget/sill/rng/k),
-        'idw' (power/k) or 'nearest' (no params).
-
-        Each frame's EOD phase differs, so averaging the per-frame images washes out the
-        scan-row sampling pattern that a single frozen cloud bakes in. Because it uses each
-        frame's OWN values (not one shared mean vector over a few anchor positions) it does
-        NOT leave a checkerboard. Identical recipe to the standalone recon_reference scripts.
-        Needs a raw load (bundles carry no frames -> raises)."""
+    def _frame_clouds(self, nframes):
+        """Read `nframes` raw frames ONCE and return a cached list of (pts, val) scattered
+        clouds — so repeated per-frame renders at the same nframes (e.g. while tuning
+        method params) skip the raw read + demux and only re-solve. Bundles have no raw."""
         if not self.has_raw():
             raise RuntimeError("per-frame render needs a raw .tif load (bundle has no frames)")
+        key = int(nframes)
+        cache = getattr(self, "_fc_cache", None)
+        if cache is None:
+            cache = self._fc_cache = {}
+        if key in cache:
+            return cache[key]
         from geometry import read_window, build_scan_model, positions
         P = self._P
-        series = read_window(self.raw_tif, 0, int(nframes))
+        series = read_window(self.raw_tif, 0, key)
         dl = P["preprocessing"]["drop_lines"]
         if dl > 0:
             series = series[:, :, dl:, :]
         _, _, n_lines, n_line = series.shape
         sm, n_y, n_x, up, amp, phase = build_scan_model(P, n_lines, n_line)
-        acc = np.zeros((self.fy, self.fx), np.float64)
-        N = len(series)
-        for f in range(N):
+        clouds = []
+        for f in range(len(series)):
             v, u, s = positions(series[f], sm, amp, phase)
-            pts = np.column_stack([v.ravel(), u.ravel()]).astype(np.float64)
-            val = s.ravel().astype(np.float64)
-            solver = {"rbf": self._rbf_pts, "ok": self._ok_pts,
-                      "idw": self._idw_pts, "nearest": self._nearest_pts}[which]
+            clouds.append((np.column_stack([v.ravel(), u.ravel()]).astype(np.float64),
+                           s.ravel().astype(np.float64)))
+        cache[key] = clouds
+        return clouds
+
+    def perframe_from_raw(self, which="rbf", nframes=48, progress=None, **kw):
+        """SMOOTH recon straight from the raw tif: reconstruct EACH of `nframes` frames from
+        its OWN sample positions AND values, then average the images. which='rbf'
+        (kernel/epsilon/smoothing/k), 'ok' (model/nugget/sill/rng/k), 'idw' (power/k) or
+        'nearest' (no params).
+
+        Each frame's EOD phase differs, so averaging the per-frame images washes out the
+        scan-row sampling pattern a single frozen cloud bakes in (the 'blocky' look). Because
+        it uses each frame's OWN values (not one shared mean vector) it does NOT leave a
+        checkerboard. Frame clouds are cached (see _frame_clouds) so re-rendering at the same
+        nframes while tuning params only re-solves. Needs a raw load (bundles -> raises)."""
+        clouds = self._frame_clouds(nframes)
+        solver = {"rbf": self._rbf_pts, "ok": self._ok_pts,
+                  "idw": self._idw_pts, "nearest": self._nearest_pts}[which]
+        acc = np.zeros((self.fy, self.fx), np.float64)
+        N = len(clouds)
+        for i, (pts, val) in enumerate(clouds):
             acc += solver(pts, val, **kw)
             if progress is not None:
-                progress(f + 1, N)
+                progress(i + 1, N)
         return np.clip(acc / N, self.lo, self.hi).astype(np.float32)
 
     def preview_window(self):
