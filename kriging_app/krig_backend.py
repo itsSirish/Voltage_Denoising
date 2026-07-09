@@ -231,22 +231,31 @@ class Cloud:
         can re-read frames. Bundles carry no raw frames -> False."""
         return getattr(self, "raw_tif", None) is not None
 
-    def _rbf_pts(self, pts, val, kernel="gaussian", epsilon=1.78, smoothing=1.0, k=16):
-        """RBF-krige ONE frame's cloud (pts, val) onto the recon grid."""
+    # Each _*_pts krige ONE frame's cloud (pts, val). query=None -> the full recon grid
+    # (returns an (fy,fx) image, used by perframe_from_raw); pass a custom query (M,2) to
+    # reconstruct ONLY those points (returns a flat (M,) vector, used by roi_series).
+    def _q(self, query):
+        return (self.query, True) if query is None else (np.asarray(query, np.float64), False)
+
+    def _shape(self, est, grid):
+        return est.reshape(self.fy, self.fx) if grid else est
+
+    def _rbf_pts(self, pts, val, kernel="gaussian", epsilon=1.78, smoothing=1.0, k=16, query=None):
         kw = {} if kernel in {"cubic", "linear", "quintic", "thin_plate_spline"} \
             else {"epsilon": float(epsilon)}
+        q, grid = self._q(query)
         r = RBFInterpolator(pts, val, neighbors=min(int(k), len(val)),
                             kernel=kernel, smoothing=float(smoothing), **kw)
-        return r(self.query).reshape(self.fy, self.fx)
+        return self._shape(r(q), grid)
 
-    def _ok_pts(self, pts, val, model="gaussian", nugget=1.0, sill=None, rng=None, k=12):
-        """Local ordinary-kriging of ONE frame's cloud (pts, val) onto the recon grid."""
+    def _ok_pts(self, pts, val, model="gaussian", nugget=1.0, sill=None, rng=None, k=12, query=None):
         if sill is None:
             sill = float(val.var())
         if rng is None:
             rng = 1.5 * self.up
+        q, grid = self._q(query)
         k = int(min(k, len(pts)))
-        d0, idx = cKDTree(pts).query(self.query, k=k)
+        d0, idx = cKDTree(pts).query(q, k=k)
         if k == 1:                                        # scipy squeezes the neighbour axis
             d0, idx = d0[:, None], idx[:, None]
         nb = pts[idx]; vnb = val[idx]
@@ -263,24 +272,24 @@ class Cloud:
             w = np.linalg.solve(A, b)[:, :, 0]
         except np.linalg.LinAlgError:
             A[:, di, di] += 1e-3; w = np.linalg.solve(A, b)[:, :, 0]
-        return (w[:, :k] * vnb).sum(1).reshape(self.fy, self.fx)
+        return self._shape((w[:, :k] * vnb).sum(1), grid)
 
-    def _idw_pts(self, pts, val, power=2.0, k=8):
-        """IDW of ONE frame's cloud (pts, val) onto the recon grid."""
+    def _idw_pts(self, pts, val, power=2.0, k=8, query=None):
+        q, grid = self._q(query)
         k = int(min(k, len(pts)))
-        d, idx = cKDTree(pts).query(self.query, k=k)
+        d, idx = cKDTree(pts).query(q, k=k)
         if k == 1:
             d, idx = d[:, None], idx[:, None]
         w = 1.0 / (d ** float(power) + 1e-12)
         est = (w * val[idx]).sum(1) / w.sum(1)
         exact = d[:, 0] < 1e-9
         est[exact] = val[idx][exact, 0]
-        return est.reshape(self.fy, self.fx)
+        return self._shape(est, grid)
 
-    def _nearest_pts(self, pts, val):
-        """k=1 nearest-neighbour (Voronoi) of ONE frame's cloud onto the recon grid."""
-        _, idx = cKDTree(pts).query(self.query, k=1)
-        return val[idx].reshape(self.fy, self.fx)
+    def _nearest_pts(self, pts, val, query=None):
+        q, grid = self._q(query)
+        _, idx = cKDTree(pts).query(q, k=1)
+        return self._shape(val[idx], grid)
 
     def _frame_clouds(self, nframes):
         """Read `nframes` raw frames ONCE and return a cached list of (pts, val) scattered
@@ -331,6 +340,38 @@ class Cloud:
             if progress is not None:
                 progress(i + 1, N)
         return np.clip(acc / N, self.lo, self.hi).astype(np.float32)
+
+    def roi_series(self, which, query, w0, w1, progress=None, **kw):
+        """Per-frame reconstruct ONLY `query` points (M,2) over raw frames [w0, w1) with the
+        current method+params, returning (M, F). This is the live tuned-config path for the
+        Spikes & SNR tab: reconstructing a single ROI's ~2k pixels (not the ~57k full grid)
+        is ~25x cheaper, so epsilon/nugget/method flow to the ROI waveform. Needs a raw load.
+
+        Uses each frame's OWN sample values (single-frame recon), so the resulting trace is a
+        genuine per-frame ROI waveform — the same object the precomputed recon tifs hold, but
+        at whatever params you dialed in."""
+        if not self.has_raw():
+            raise RuntimeError("roi_series needs a raw .tif load (bundle has no frames)")
+        from geometry import read_window, build_scan_model, positions
+        P = self._P
+        series = read_window(self.raw_tif, int(w0), int(w1))   # read_window end is ABSOLUTE
+        dl = P["preprocessing"]["drop_lines"]
+        if dl > 0:
+            series = series[:, :, dl:, :]
+        _, _, n_lines, n_line = series.shape
+        sm, n_y, n_x, up, amp, phase = build_scan_model(P, n_lines, n_line)
+        solver = {"rbf": self._rbf_pts, "ok": self._ok_pts,
+                  "idw": self._idw_pts, "nearest": self._nearest_pts}[which]
+        q = np.asarray(query, np.float64)
+        F = len(series)
+        out = np.empty((len(q), F), np.float32)
+        for f in range(F):
+            v, u, s = positions(series[f], sm, amp, phase)
+            pts = np.column_stack([v.ravel(), u.ravel()]).astype(np.float64)
+            out[:, f] = solver(pts, s.ravel().astype(np.float64), query=q, **kw)
+            if progress is not None:
+                progress(f + 1, F)
+        return out
 
     def preview_window(self):
         """The shipped splatted preview window (T,h,w) for the preprocessing tab."""

@@ -119,6 +119,82 @@ def discover_bundles():
     return out
 
 
+def apply_image(item, arr, lo=None, hi=None):
+    """setImage with NaN/inf scrubbed and NON-degenerate contrast levels. Building a QImage
+    from NaN levels or hi<=lo is a macOS Cocoa crash vector (EXC_BREAKPOINT in the Qt paint
+    layer), so every image update goes through here. `arr` is already display-oriented
+    (transposed for pyqtgraph's col-major)."""
+    a = np.nan_to_num(np.asarray(arr, np.float32), nan=0.0, posinf=0.0, neginf=0.0)
+    if lo is None or hi is None or not (np.isfinite(lo) and np.isfinite(hi)) or hi <= lo:
+        lo = float(a.min())
+        hi = float(a.max())
+        if hi <= lo:
+            hi = lo + 1.0
+    item.setImage(a, levels=(float(lo), float(hi)))
+
+
+class _PerFrameWorker(QtCore.QThread):
+    """Runs the heavy per-frame reconstruction OFF the GUI thread. Progress is delivered as a
+    SIGNAL (auto-queued to the main thread) instead of calling QApplication.processEvents()
+    inside the compute loop — that in-loop pumping re-entered Qt's Cocoa paint from within a
+    still-running slot and was the macOS SIGTRAP. The worker touches NO Qt widgets/images; the
+    main thread does all drawing in the done/failed slots."""
+    progress = Signal(int, int)
+    done = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, cloud, which, nframes, kw, blur, parent=None):
+        super().__init__(parent)
+        self._cloud, self._which, self._n = cloud, which, int(nframes)
+        self._kw, self._blur = kw, float(blur)
+        self._last = -1
+
+    def run(self):
+        try:
+            def prog(i, n):
+                step = max(1, n // 100)                 # throttle: ~100 signals per render
+                if i == n or i - self._last >= step:
+                    self._last = i
+                    self.progress.emit(i, n)
+            img = self._cloud.perframe_from_raw(self._which, nframes=self._n,
+                                                progress=prog, **self._kw)
+            if self._blur > 0:
+                img = ndi.gaussian_filter(img.astype(np.float32), self._blur)
+            self.done.emit(np.ascontiguousarray(img, dtype=np.float32))
+        except Exception as e:
+            self.failed.emit(f"{type(e).__name__}: {e}")
+
+
+class _RoiSeriesWorker(QtCore.QThread):
+    """Reconstruct ONE ROI's pixels from the raw over a frame window with the current
+    method+params (Cloud.roi_series), reduce to the ROI spike band, all OFF the GUI thread.
+    Emits the finished band — the Spikes & SNR tab then shows the tuned-config waveform."""
+    progress = Signal(int, int)
+    done = Signal(object, object, str, int)         # band, x(frames), label, roi
+    failed = Signal(str)
+
+    def __init__(self, cloud, which, kw, query, rw, bw, w0, w1, roi, label, parent=None):
+        super().__init__(parent)
+        self._a = (cloud, which, kw, query, rw, bw, int(w0), int(w1), int(roi), label)
+        self._last = -1
+
+    def run(self):
+        cloud, which, kw, query, rw, bw, w0, w1, roi, label = self._a
+        try:
+            def prog(i, n):
+                if i == n or i - self._last >= max(1, n // 100):
+                    self._last = i
+                    self.progress.emit(i, n)
+            sub = cloud.roi_series(which, query, w0, w1, progress=prog, **kw)   # (Npix, F)
+            trace = rw @ sub - bw @ sub
+            band = RS.band_1d(trace) if RS is not None else (trace - np.median(trace))
+            x = np.arange(w0, w0 + len(band))
+            self.done.emit(np.ascontiguousarray(band, np.float32),
+                           np.ascontiguousarray(x), label, roi)
+        except Exception as e:
+            self.failed.emit(f"{type(e).__name__}: {e}")
+
+
 class KrigGui(QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__()
@@ -269,21 +345,9 @@ class KrigGui(QtWidgets.QMainWindow):
         sml.addWidget(QtWidgets.QLabel("smooth (blur px)")); sml.addWidget(self.smooth_px, 1)
         L.addWidget(sm_row)
 
-        pv_row = QtWidgets.QWidget(); pvl = QtWidgets.QHBoxLayout(pv_row)
-        pvl.setContentsMargins(0, 0, 0, 0)
-        self.pf_frames = _ispin(1, 500, 1, w=64)
-        self.pf_frames.setToolTip(
-            "How Recompute renders:\n"
-            "  1  = single mean cloud + the blur above (DENOISED navg values → cleanest & "
-            "instant; recommended).\n"
-            "  >1 = reconstruct that many raw frames from their own positions/values and "
-            "average (needs a raw load). This de-blocks by dithering positions but uses "
-            "RAW per-frame values, so it is NOISIER than single+blur unless the count is "
-            "very high (~500+). Frame clouds are cached so re-tuning is faster.")
-        self.pf_frames.valueChanged.connect(self._mark_stale)
-        pvl.addWidget(QtWidgets.QLabel("preview frames")); pvl.addWidget(self.pf_frames)
-        pvl.addStretch(1)
-        L.addWidget(pv_row)
+        # (Live Recompute is always the single mean cloud + the blur above — the DENOISED
+        # navg values are ~3x cleaner than raw per-frame, so single+blur beats per-frame
+        # preview AND is instant. Per-frame lives on the on-demand 'Final render' button.)
 
         # --- MANUAL recompute (no laggy auto-update) ---
         self.btn_recompute = QtWidgets.QPushButton("↻  Recompute")
@@ -454,6 +518,13 @@ class KrigGui(QtWidgets.QMainWindow):
                                       "(Browse…) to enable the smooth per-frame render.")
         self._win = None
         self._recompute()
+        # auto-prime the Preprocessing tab from the SAME acquisition so it isn't a dead island
+        # that needs a separate load (the "disconnected" feeling). Silent — no popups on load.
+        if getattr(self.cloud, "window", None) is not None:
+            try:
+                self._build_window()
+            except Exception:
+                pass
 
     def _mark_stale(self, *a):
         """A param changed — flag that the shown image is out of date (no auto-run)."""
@@ -495,19 +566,9 @@ class KrigGui(QtWidgets.QMainWindow):
         t0 = time.time()
         try:
             which, kw, desc = self._method_kwargs()
-            nfr = int(self.pf_frames.value())
-            if nfr > 1 and self.cloud.has_raw():
-                def prog(i, n):
-                    self.lbl_status.setText(f"⏳  per-frame {i}/{n}…")
-                    QtWidgets.QApplication.processEvents()
-                img = self.cloud.perframe_from_raw(which, nframes=nfr, progress=prog, **kw)
-                desc = f"per-frame {nfr}fr · {desc}"
-            else:
-                single = {"rbf": self.cloud.rbf, "ok": self.cloud.ok,
-                          "idw": self.cloud.idw, "nearest": lambda **k: self.cloud.nearest()}[which]
-                img = single(**kw)
-                if nfr > 1:
-                    desc = f"single cloud (load raw for per-frame) · {desc}"
+            single = {"rbf": self.cloud.rbf, "ok": self.cloud.ok,
+                      "idw": self.cloud.idw, "nearest": lambda **k: self.cloud.nearest()}[which]
+            img = single(**kw)
             s = float(self.smooth_px.value())
             if s > 0:
                 img = ndi.gaussian_filter(img.astype(np.float32), s)
@@ -529,74 +590,82 @@ class KrigGui(QtWidgets.QMainWindow):
 
     def _final_render(self):
         """Smooth reference-quality render: reconstruct each of N raw frames from its own
-        positions+values with the current method, average the images. On-demand (several
-        solves) so it runs behind a progress dialog rather than on a slider."""
+        positions+values with the current method, average the images. Runs on a BACKGROUND
+        thread (_PerFrameWorker) with progress via signals — never pumps the event loop from
+        inside the solve, so it can't SIGTRAP on macOS. On-demand (several solves)."""
         if self.cloud is None or not self.cloud.has_raw():
             return
+        if getattr(self, "_worker", None) is not None and self._worker.isRunning():
+            return                                          # a render is already running
         import time
         N = int(self.final_frames.value())
+        which, kw, dbase = self._method_kwargs()
+        blur = float(self.smooth_px.value())
         dlg = QtWidgets.QProgressDialog(
             f"Rendering smooth per-frame recon ({N} frames)…", None, 0, N, self)
         dlg.setWindowTitle("Final render"); dlg.setCancelButton(None)
         dlg.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
         dlg.setMinimumDuration(0); dlg.show()
-        QtWidgets.QApplication.processEvents()
+        self.btn_final.setEnabled(False); self.btn_recompute.setEnabled(False)
+        self.lbl_status.setText("⏳  Smooth render…")
+        self.lbl_status.setStyleSheet("color: rgb(120,60,180);")
+        self._render_t0 = time.time()
+        w = self._worker = _PerFrameWorker(self.cloud, which, N, kw, blur, self)
+        w.progress.connect(lambda i, n: dlg.setValue(i))
+        w.done.connect(lambda img: self._render_done(img, dlg, dbase, N))
+        w.failed.connect(lambda msg: self._render_failed(msg, dlg))
+        w.finished.connect(lambda: setattr(self, "_worker", None))
+        w.start()
 
-        def prog(i, n):
-            dlg.setValue(i); QtWidgets.QApplication.processEvents()
+    def _render_done(self, img, dlg, dbase, N):
+        import time
+        dlg.close()
+        desc = f"per-frame {dbase}"
+        s = float(self.smooth_px.value())
+        if s > 0:
+            desc = f"{desc}  +blur {s:g}px"           # blur already applied in the worker
+        self._krig_img = img
+        self._redraw()
+        dt = time.time() - getattr(self, "_render_t0", time.time())
+        self.lbl_info.setText(
+            f"{desc}\nsmooth per-frame render over {N} frames  ·  "
+            f"sharpness  splat={sharpness(self._splat_img):.1f}  "
+            f"recon={sharpness(img):.1f}  (lower = smoother)")
+        self.lbl_status.setText(f"✓  Smooth render done  ({dt:.1f}s, {N} frames)")
+        self.lbl_status.setStyleSheet("color: rgb(30,140,60);")
+        self.btn_final.setEnabled(True); self.btn_recompute.setEnabled(True)
 
-        self.btn_final.setEnabled(False)
-        self.lbl_status.setText("⏳  Smooth render…"); self.lbl_status.setStyleSheet("color: rgb(120,60,180);")
-        QtWidgets.QApplication.processEvents()
-        t0 = time.time()
-        try:
-            which, kw, dbase = self._method_kwargs()
-            img = self.cloud.perframe_from_raw(which, nframes=N, progress=prog, **kw)
-            desc = f"per-frame {dbase}"
-            s = float(self.smooth_px.value())
-            if s > 0:
-                img = ndi.gaussian_filter(img.astype(np.float32), s)
-                desc = f"{desc}  +blur {s:g}px"
-            self._krig_img = img
-            self._redraw()
-            dt = time.time() - t0
-            self.lbl_info.setText(
-                f"{desc}\nsmooth per-frame render over {N} frames  ·  "
-                f"sharpness  splat={sharpness(self._splat_img):.1f}  "
-                f"recon={sharpness(img):.1f}  (lower = smoother)")
-            self.lbl_status.setText(f"✓  Smooth render done  ({dt:.1f}s, {N} frames)")
-            self.lbl_status.setStyleSheet("color: rgb(30,140,60);")
-        except Exception as e:
-            self.lbl_status.setText(f"✗  render failed: {e}")
-            self.lbl_status.setStyleSheet("color: rgb(200,40,40);")
-            self.statusBar().showMessage(f"final render failed: {e}", 6000)
-        finally:
-            dlg.close()
-            self.btn_final.setEnabled(True)
+    def _render_failed(self, msg, dlg):
+        dlg.close()
+        self.lbl_status.setText(f"✗  render failed: {msg}")
+        self.lbl_status.setStyleSheet("color: rgb(200,40,40);")
+        self.statusBar().showMessage(f"final render failed: {msg}", 6000)
+        self.btn_final.setEnabled(True); self.btn_recompute.setEnabled(True)
 
     def _redraw(self, *a):
         if getattr(self, "_krig_img", None) is None:
             return
         if self.show_diff.isChecked():
-            d = self._krig_img - self._splat_img; lim = np.percentile(np.abs(d), 99) + 1e-9
-            self.img_krig.setImage(d.T, levels=(-lim, lim))
+            d = self._krig_img - self._splat_img
+            lim = float(np.nanpercentile(np.abs(d), 99)) + 1e-9
+            apply_image(self.img_krig, d.T, -lim, lim)
         else:
             self._set_image(self.img_krig, self.vb_krig, self._krig_img)
         self._refresh_levels()
 
     def _set_image(self, item, vb, img, autorange=False):
-        lo, hi = np.percentile(img, [self.clip_lo.value(), self.clip_hi.value()])
-        item.setImage(img.T, levels=(lo, hi))
+        lo, hi = np.nanpercentile(img, [self.clip_lo.value(), self.clip_hi.value()])
+        apply_image(item, img.T, lo, hi)
         if autorange:
             vb.autoRange()
 
     def _refresh_levels(self, *a):
         if getattr(self, "_splat_img", None) is not None:
-            lo, hi = np.percentile(self._splat_img, [self.clip_lo.value(), self.clip_hi.value()])
-            self.img_splat.setImage(self._splat_img.T, levels=(lo, hi))
+            lo, hi = np.nanpercentile(self._splat_img, [self.clip_lo.value(), self.clip_hi.value()])
+            apply_image(self.img_splat, self._splat_img.T, lo, hi)
         if getattr(self, "_krig_img", None) is not None and not self.show_diff.isChecked():
-            lo, hi = np.percentile(self._krig_img, [self.clip_lo.value(), self.clip_hi.value()])
-            self.img_krig.setImage(self._krig_img.T, levels=(lo, hi))
+            lo, hi = np.nanpercentile(self._krig_img, [self.clip_lo.value(), self.clip_hi.value()])
+            apply_image(self.img_krig, self._krig_img.T, lo, hi)
 
     def _save_clicked(self):
         if getattr(self, "_krig_img", None) is None:
@@ -612,8 +681,17 @@ class KrigGui(QtWidgets.QMainWindow):
     # ============================ Preprocessing tab ======================== #
     def _build_preproc_tab(self):
         w = QtWidgets.QWidget(); V = QtWidgets.QVBoxLayout(w)
+        note = QtWidgets.QLabel(
+            "This tab auto-loads when you load an acquisition (Tab 1). It cleans the temporal "
+            "SIGNAL (notch / high-pass / de-cardio / motion) — a POST-recon step — so it "
+            "intentionally leaves the mean anatomy image ~unchanged. What changes the image is "
+            "the recon (Tab 1); what this tab changes is the per-pixel trace over time, shown "
+            "in the drift maps + trace/PSD below.")
+        note.setWordWrap(True)
+        note.setStyleSheet("QLabel{color:rgb(150,150,160); font-style:italic; padding:2px;}")
+        V.addWidget(note)
         ctl = QtWidgets.QHBoxLayout()
-        self.pp_build = QtWidgets.QPushButton("Load preview window")
+        self.pp_build = QtWidgets.QPushButton("Reload preview window")
         self.pp_build.setStyleSheet("QPushButton{background:rgb(46,125,50);color:white;"
                                     "border-radius:6px;padding:5px;}")
         self.pp_build.clicked.connect(self._build_window)
@@ -638,7 +716,7 @@ class KrigGui(QtWidgets.QMainWindow):
         tog.addWidget(self.cb_mc); tog.addStretch(1)
         V.addLayout(tog)
 
-        self.pp_info = QtWidgets.QLabel("Load an acquisition, then 'Load preview window'.")
+        self.pp_info = QtWidgets.QLabel("Load an acquisition in Tab 1 — this tab primes itself.")
         self.pp_info.setWordWrap(True); V.addWidget(self.pp_info)
 
         glw = pg.GraphicsLayoutWidget()
@@ -675,8 +753,8 @@ class KrigGui(QtWidgets.QMainWindow):
         except Exception as e:
             QtWidgets.QMessageBox.critical(self, "No window", str(e)); return
         # full-res anatomy from Tab 1's splat cloud (not the downsampled window)
-        mlo, mhi = np.percentile(self._splat_img, [1, 99.5])
-        self.img_mean.setImage(self._splat_img.T, levels=(mlo, mhi)); self.vb_mean.autoRange()
+        mlo, mhi = np.nanpercentile(self._splat_img, [1, 99.5])
+        apply_image(self.img_mean, self._splat_img.T, mlo, mhi); self.vb_mean.autoRange()
         self.statusBar().showMessage(f"preview window {self._win.shape}", 4000)
         self._pp_recompute()
 
@@ -704,10 +782,10 @@ class KrigGui(QtWidgets.QMainWindow):
             mean_chg = 100 * float(np.median(np.abs(mb - ma)) / (mb.max() - mb.min() + 1e-9))
             # slow-drift before/after + removed
             d0, d1 = B.drift_map(self._win, FR), B.drift_map(out, FR)
-            lev = (float(np.percentile(d0, 2)), float(np.percentile(d0, 99)))  # SHARED scale
-            self.img_d0.setImage(d0.T, levels=lev); self.img_d1.setImage(d1.T, levels=lev)
+            lev = (float(np.nanpercentile(d0, 2)), float(np.nanpercentile(d0, 99)))  # SHARED scale
+            apply_image(self.img_d0, d0.T, *lev); apply_image(self.img_d1, d1.T, *lev)
             removed = d0 - d1                                     # bright = drift stripped here
-            self.img_diff.setImage(removed.T, levels=(0.0, lev[1]))
+            apply_image(self.img_diff, removed.T, 0.0, lev[1])
             self.vb_d0.autoRange()
             g0 = self._win.reshape(self._win.shape[0], -1).mean(1)
             g1 = out.reshape(out.shape[0], -1).mean(1)
@@ -739,6 +817,11 @@ class KrigGui(QtWidgets.QMainWindow):
         band, then lets you drag a threshold (in units of sigma) to define spikes and watch
         the SNR / amplitude / count update — the exact spike_snr_eval metric, live."""
         w = QtWidgets.QWidget(); V = QtWidgets.QVBoxLayout(w)
+        # coalesce rapid slider drags into ONE redraw ~60 ms later: tearing down + rebuilding
+        # the whole pyqtgraph plot on every intermediate value during a drag is a macOS crash
+        # site (and needless churn). Sliders schedule via this timer; loads redraw immediately.
+        self._snr_timer = QtCore.QTimer(self); self._snr_timer.setSingleShot(True)
+        self._snr_timer.setInterval(60); self._snr_timer.timeout.connect(self._snr_redraw_now)
 
         r1 = QtWidgets.QHBoxLayout()
         self.snr_load = QtWidgets.QPushButton("Load ROI waveforms (precomputed recons, acq 00050)")
@@ -750,7 +833,7 @@ class KrigGui(QtWidgets.QMainWindow):
         self.snr_roi.valueChanged.connect(self._snr_redraw); r1.addWidget(self.snr_roi)
         r1.addWidget(QtWidgets.QLabel("win start")); self.snr_w0 = _ispin(0, 2199, 1600, w=80)
         r1.addWidget(self.snr_w0)
-        r1.addWidget(QtWidgets.QLabel("len")); self.snr_wlen = _ispin(50, 2200, 360, w=80)
+        r1.addWidget(QtWidgets.QLabel("len")); self.snr_wlen = _ispin(50, 2200, 560, w=80)
         r1.addWidget(self.snr_wlen); r1.addStretch(1)
         V.addLayout(r1)
 
@@ -768,6 +851,25 @@ class KrigGui(QtWidgets.QMainWindow):
         r2.addWidget(self.snr_thr, 1)
         V.addLayout(r2)
 
+        # --- tuned-config path: reconstruct THIS ROI from the raw with Tab-1's live params ---
+        r3 = QtWidgets.QHBoxLayout()
+        self.snr_cfg_btn = QtWidgets.QPushButton("★  Compute selected ROI from current config (raw)")
+        self.snr_cfg_btn.setStyleSheet(
+            "QPushButton{background:rgb(120,60,180);color:white;border-radius:6px;padding:6px;"
+            "font-weight:bold;} QPushButton:disabled{background:rgb(150,150,150);}")
+        self.snr_cfg_btn.setToolTip(
+            "Reconstruct the SELECTED ROI's pixels straight from the raw over [win start, +len] "
+            "with the method + epsilon/nugget/k you set in Tab 1, then overlay its spike "
+            "waveform (★) on top of the fixed reference traces. This is how your tuning flows to "
+            "the SNR. Needs the raw old-FOV3 00050 .tif loaded (Browse… in Tab 1). Runs on a "
+            "background thread (~20 s idw/nearest, ~45 s RBF for 560 frames).")
+        self.snr_cfg_btn.clicked.connect(self._snr_compute_config)
+        r3.addWidget(self.snr_cfg_btn)
+        self.snr_cfg_note = QtWidgets.QLabel("← reflects Tab-1 params (needs raw 00050 loaded)")
+        self.snr_cfg_note.setStyleSheet("color:rgb(150,150,160); font-style:italic;")
+        r3.addWidget(self.snr_cfg_note); r3.addStretch(1)
+        V.addLayout(r3)
+
         self.snr_plot = pg.PlotWidget()
         self.snr_plot.showGrid(x=True, y=True, alpha=0.2)
         self.snr_plot.setLabel("bottom", "frame")
@@ -780,9 +882,11 @@ class KrigGui(QtWidgets.QMainWindow):
 
         # prominent metrics panel (was a plain label pinned to the bottom edge, easy to miss)
         self.snr_info = QtWidgets.QLabel(
-            "Click 'Load ROI waveforms'. Then drag the threshold: spikes = local maxima above "
-            "threshold×σ; raising it keeps fewer, taller spikes → higher median amplitude → "
-            "higher SNR. σ = robust MAD noise of the band (refined off-spike).")
+            "'Load ROI waveforms' = the FIXED reference recons. '★ Compute … from current "
+            "config' = reconstruct the selected ROI from the raw with your Tab-1 params and "
+            "overlay it (★) — this is how tuning flows to the SNR. Drag the threshold: spikes = "
+            "local maxima above threshold×σ; raising it keeps fewer, taller spikes → higher "
+            "median amplitude → higher SNR. σ = robust MAD noise of the band (refined off-spike).")
         self.snr_info.setWordWrap(True)
         self.snr_info.setStyleSheet(
             "QLabel{font-family:'DejaVu Sans Mono',monospace; font-size:13px; "
@@ -793,6 +897,8 @@ class KrigGui(QtWidgets.QMainWindow):
         V.addWidget(self.snr_info, 0)
         V.addStretch(1)
         self._snr_bands = None
+        self._snr_tuned = None          # {band, x, label, roi} from the current-config compute
+        self._roi_masks = None          # (roi, bg) masks, loaded lazily from the portable npz
         return w
 
     def _snr_load(self):
@@ -840,10 +946,23 @@ class KrigGui(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.warning(self, "no data", "no waveform data found."); return
         self.statusBar().showMessage(
             f"loaded {list(self._snr_bands)} ROI waveforms ({src}), frames {w0}-{w0+F}", 6000)
-        self._snr_redraw()
+        self._snr_redraw_now()
 
     def _snr_redraw(self, *a):
-        if not getattr(self, "_snr_bands", None):
+        """Slider/checkbox handler — coalesce into one debounced redraw (see _snr_timer)."""
+        self._snr_timer.start()
+
+    def _snr_redraw_now(self, *a):
+        try:
+            self._snr_redraw_impl()
+        except Exception as e:
+            # a redraw must NEVER raise out of a Qt slot (PyQt6 turns that into a hard abort)
+            self.snr_info.setText(f"redraw error: {type(e).__name__}: {e}")
+
+    def _snr_redraw_impl(self):
+        bands = getattr(self, "_snr_bands", None) or {}
+        tuned = getattr(self, "_snr_tuned", None)
+        if not bands and tuned is None:
             return
         R = int(self.snr_roi.value()); thr = float(self.snr_thr.value())
         self.snr_plot.clear()
@@ -851,9 +970,9 @@ class KrigGui(QtWidgets.QMainWindow):
                  f"(raise → fewer, taller spikes → higher SNR)", "",
                  f"  {'method':<9}{'σ':>8}{'thr':>9}{'amp':>9}{'SNR':>8}{'#spk':>7}"]
         for m, cb in self.snr_cbs.items():
-            if m not in self._snr_bands or not cb.isChecked():
+            if m not in bands or not cb.isChecked():
                 continue
-            b = self._snr_bands[m][R]
+            b = bands[m][R]
             met = RS.spike_metrics(b, thr)
             col = SNR_COL[m]
             self.snr_plot.plot(self._snr_x, b, pen=pg.mkPen(col, width=1), name=m)
@@ -865,7 +984,85 @@ class KrigGui(QtWidgets.QMainWindow):
                                       brush=pg.mkBrush(*col), size=10, symbol="t"))
             lines.append(f"  {m:<9}{met['sigma']:>8.2f}{met['thr']:>9.2f}"
                          f"{met['amp']:>9.2f}{met['snr']:>8.2f}{met['count']:>7d}")
+        # tuned-config overlay (★) — the ROI reconstructed live from raw at Tab-1's params
+        if tuned is not None:
+            if tuned["roi"] == R:
+                b = tuned["band"]; met = RS.spike_metrics(b, thr)
+                col = (245, 245, 255)
+                self.snr_plot.plot(tuned["x"][:len(b)], b, pen=pg.mkPen(col, width=2),
+                                   name=tuned["label"])
+                self.snr_plot.addLine(y=met["thr"], pen=pg.mkPen(col, width=1.0,
+                                      style=QtCore.Qt.PenStyle.DashLine))
+                if len(met["spikes"]):
+                    sx = tuned["x"][met["spikes"]]; sy = b[met["spikes"]]
+                    self.snr_plot.addItem(pg.ScatterPlotItem(sx, sy, pen=pg.mkPen(col, width=1),
+                                          brush=pg.mkBrush(80, 40, 140), size=13, symbol="star"))
+                lines += ["", f"  {tuned['label']}",
+                          f"  {'★config':<9}{met['sigma']:>8.2f}{met['thr']:>9.2f}"
+                          f"{met['amp']:>9.2f}{met['snr']:>8.2f}{met['count']:>7d}"]
+            else:
+                lines += ["", f"  (★ tuned trace is for ROI {tuned['roi']} — "
+                          f"switch to it, or recompute for ROI {R})"]
         self.snr_info.setText("\n".join(lines))
+
+    # ---- tuned-config path: reconstruct THIS ROI from raw with Tab-1's live params ----
+    def _snr_compute_config(self):
+        if self.cloud is None or not self.cloud.has_raw():
+            QtWidgets.QMessageBox.information(self, "Need raw",
+                "Load the raw old-FOV3 00050 .tif in Tab 1 (Browse…) first — the tuned-config "
+                "SNR reconstructs the ROI pixels from the raw frames."); return
+        if RS is None:
+            QtWidgets.QMessageBox.warning(self, "unavailable", "roi_snr.py not importable."); return
+        if getattr(self, "_roi_masks", None) is None:
+            mp = os.path.join(DATA_DIR, "roi_masks_00050.npz")
+            if not os.path.exists(mp):
+                QtWidgets.QMessageBox.warning(self, "no masks",
+                    f"roi_masks_00050.npz not found in {DATA_DIR}."); return
+            self._roi_masks = RS.load_roi_masks(mp)
+        roi_m, bg_m = self._roi_masks
+        if (self.cloud.fy, self.cloud.fx) != roi_m.shape[1:]:
+            QtWidgets.QMessageBox.warning(self, "grid mismatch",
+                f"loaded recon grid {self.cloud.fy}×{self.cloud.fx} ≠ ROI-mask grid "
+                f"{roi_m.shape[1]}×{roi_m.shape[2]}. The ROIs are defined for old-FOV3 00050 — "
+                "load that acquisition's raw .tif to use tuned-config SNR."); return
+        if getattr(self, "_snr_worker", None) is not None and self._snr_worker.isRunning():
+            return
+        R = int(self.snr_roi.value())
+        if R >= roi_m.shape[0]:
+            QtWidgets.QMessageBox.warning(self, "bad ROI", f"ROI {R} is out of range."); return
+        q, rw, bw = RS.roi_query_pixels(roi_m[R], bg_m[R], self.cloud.up)
+        which, kw, desc = self._method_kwargs()
+        w0 = int(self.snr_w0.value()); w1 = w0 + int(self.snr_wlen.value())
+        w1 = min(w1, 2200)
+        self.snr_cfg_btn.setEnabled(False)
+        self._snr_cfg_dlg = QtWidgets.QProgressDialog(
+            f"Reconstructing ROI {R} ({len(q)} px) from raw over {w1-w0} frames…\n{desc}",
+            None, 0, w1 - w0, self)
+        self._snr_cfg_dlg.setWindowTitle("Tuned-config SNR")
+        self._snr_cfg_dlg.setCancelButton(None)
+        self._snr_cfg_dlg.setWindowModality(QtCore.Qt.WindowModality.ApplicationModal)
+        self._snr_cfg_dlg.setMinimumDuration(0); self._snr_cfg_dlg.show()
+        w = self._snr_worker = _RoiSeriesWorker(
+            self.cloud, which, kw, q, rw, bw, w0, w1, R, f"★ {desc}", self)
+        w.progress.connect(lambda i, n: self._snr_cfg_dlg.setValue(i))
+        w.done.connect(self._snr_config_done)
+        w.failed.connect(self._snr_config_failed)
+        w.finished.connect(lambda: setattr(self, "_snr_worker", None))
+        w.start()
+
+    def _snr_config_done(self, band, x, label, roi):
+        self._snr_cfg_dlg.close()
+        self._snr_tuned = dict(band=band, x=x, label=label, roi=int(roi))
+        self.snr_cfg_btn.setEnabled(True)
+        self.snr_roi.setValue(int(roi))     # snap selector to the computed ROI so it shows
+        self.statusBar().showMessage(f"tuned-config ROI {roi} recon done ({label})", 6000)
+        self._snr_redraw_now()
+
+    def _snr_config_failed(self, msg):
+        self._snr_cfg_dlg.close()
+        self.snr_cfg_btn.setEnabled(True)
+        self.snr_info.setText(f"tuned-config compute failed: {msg}")
+        self.statusBar().showMessage(f"tuned-config compute failed: {msg}", 8000)
 
     # ===================== Compare methods (MIP) tab ======================= #
     def _build_compare_tab(self):
@@ -912,7 +1109,7 @@ class KrigGui(QtWidgets.QMainWindow):
                                                        (mips[j], (slo, shi), "spike-MIP")]):
                     vb = self.cmp_glw.addViewBox(row=2 * row, col=j, lockAspect=True)
                     vb.invertY(True)
-                    it = SmoothImageItem(); it.setImage(img.T, levels=lev); vb.addItem(it)
+                    it = SmoothImageItem(); apply_image(it, img.T, *lev); vb.addItem(it)
                     vbs.append(vb)
                     self.cmp_glw.addLabel(f"{m} — {tag}", row=2 * row + 1, col=j)
             # link ALL panels so zoom/pan is shared (all recons are on the same grid), then

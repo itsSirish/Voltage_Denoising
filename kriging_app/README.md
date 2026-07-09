@@ -26,22 +26,41 @@ pip wheels are self-contained.
 
 ## What you get
 
-**Tab 1 — Spatial recon (kriging).** Left = SPLATTING reference (the bars); right =
-your tuned kriging. Two methods:
-- **RBF kriging** — `kernel` (thin_plate_spline / gaussian / multiquadric / …),
+**Tab 1 — Spatial recon.** Left = SPLATTING reference (the bars); right = your tuned
+recon. Four methods:
+- **RBF kriging** — `kernel` (gaussian default / thin_plate_spline / multiquadric / …),
   `epsilon` (length scale), `smoothing` (nugget), `neighbors k`.
 - **Ordinary Kriging** — true variogram BLUE: `variogram` (gaussian / exponential /
   spherical / linear), `nugget` (fraction of sill), `range` (px), `neighbors k`.
+- **IDW** — inverse-distance weighting: `power p`, `neighbors k` (sharp, cheap).
+- **Nearest** — k=1 Voronoi (sharpest, noisiest, no params).
 
-Lower nugget / smoothing → sharper but grainier; higher → smoother. The "sharpness"
-readout is the std of the Laplacian (compare *kriging-to-kriging*; splatting's value
-is inflated by the bars). `kriging − splat` diff toggle + Save TIFF.
+Lower nugget / smoothing → sharper but grainier; higher → smoother. The **smooth (blur
+px)** slider is a gaussian post-blur that de-grains the single mean cloud the same way
+splatting's gaussian spread does — the clean, instant, recommended look. For a
+reference-quality render, **✨ Final render** reconstructs N raw frames from their own
+positions+values and averages them (runs on a background thread with a progress bar).
+The "sharpness" readout is the std of the Laplacian (compare *recon-to-recon*; splatting's
+value is inflated by the bars). `recon − splat` diff toggle + Save TIFF.
 
-**Tab 2 — Preprocessing (temporal).** Click *Load preview window*, then toggle
+**Tab 2 — Preprocessing (temporal).** Auto-loads with the acquisition. Toggle
 **Notch 60/120/180**, **High-pass** (+cutoff), **De-cardio** (+band), **Motion-correct**.
 Shows the drift map before/after and the global-mean trace + PSD (grey=before, red=after)
-so you can *see* each step's effect. (Findings on this data: high-pass removes the
-slow <1 Hz drift; de-cardio is a near no-op; motion is sub-0.02 px.)
+so you can *see* each step's effect. This is a POST-recon step on the temporal signal, so
+it intentionally leaves the mean anatomy image ~unchanged. (Findings on this data:
+high-pass removes the slow <1 Hz drift; de-cardio is a near no-op; motion is sub-0.02 px.)
+
+**Tab 3 — Spikes & SNR (ROI).** ROI spike waveforms with a live threshold (×σ) → per-ROI
+SNR / amplitude / count (the exact `spike_snr_eval` metric). Two sources on one panel:
+- **Load ROI waveforms** = the FIXED reference recons (splat/kriging/idw/nearest, acq 00050).
+- **★ Compute selected ROI from current config** = reconstruct that ROI's pixels straight
+  from the raw with your **Tab-1 method + params**, overlaid as a ★ trace. This is how
+  epsilon/nugget/method tuning flows to the SNR. Needs the **raw old-FOV3 00050 .tif**
+  loaded in Tab 1 (the ROIs are defined for that acq); runs on a background thread
+  (~20 s idw/nearest, ~45 s RBF for 560 frames).
+
+**Tab 4 — Compare methods (MIP).** MEAN (structure) + spike-window MIP (the flash) for
+all four methods side by side, magma, shared contrast per row.
 
 ## Load your own data (splatgui-style) — recommended
 
@@ -74,6 +93,12 @@ from a multi-GB tif.
 | `fov1run5_00001` | FOV1 olfactory, acq 00001 (different optics/grid) |
 | `old-FOV3_00050` | **OLD** session FOV3 8X, acq 00050 — the held-out denoising reference (150×382 grid) |
 
+Plus two tiny helper files for the Spikes & SNR tab (ship with the repo, ~2 MB total):
+`data/roi_waveforms_00050.npz` (precomputed reference ROI traces + mean/MIP images) and
+`data/roi_masks_00050.npz` (the 19 ROI + background masks, ~11 KB, used to reduce the live
+tuned-config recon). The **★ tuned-config** SNR path also needs the raw old-FOV3 00050
+`.tif` loaded in Tab 1.
+
 ## Adding more acquisitions (cluster only)
 
 Bundles are baked on the cluster (where the raw tiffs + lab geometry live) with
@@ -88,7 +113,11 @@ python make_bundles.py --run run3-1 --acq 00020 --navg 200 --win 96
 
 ## Files
 
-- `kriging_gui.py` — the app (PyQt6 + pyqtgraph)
-- `krig_backend.py` — portable recon engine (splat / RBF / ordinary kriging) + preprocessing
+- `kriging_gui.py` — the app (PyQt6 + pyqtgraph). Heavy per-frame renders run on a
+  background `QThread` (no event-loop pumping from inside the solve — that was a macOS crash).
+- `krig_backend.py` — portable recon engine (splat / RBF / ordinary kriging / IDW / nearest)
+  + per-frame render + `roi_series` (ROI-pixel live recon) + preprocessing
+- `roi_snr.py` — ROI spike/SNR metric + portable trace & mask bundles
 - `data/bundle_*.npz` — shipped sample clouds + preview windows
+- `data/roi_waveforms_00050.npz`, `data/roi_masks_00050.npz` — Spikes & SNR tab data
 - `requirements.txt`

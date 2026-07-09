@@ -140,6 +140,43 @@ def images_from_bundle(npz_path):
     return {m: (z[f"mean_{m}"], z[f"smip_{m}"]) for m in methods if f"mean_{m}" in z.files}
 
 
+def bake_roi_masks(out_npz, extracted_pkl):
+    """Bake the ROI + background masks into a tiny portable npz (~11 KB) that ships in
+    kriging_app/data/, so the GUI can reduce a LIVE tuned-config recon to ROI traces off
+    the cluster. roi stored bit-packed; bg as float32 weights."""
+    roi_masks, bg_masks = load_rois(extracted_pkl)          # (R,H,W) bool, (R,H,W) f32
+    np.savez_compressed(out_npz,
+                        roi_packed=np.packbits(roi_masks, axis=None),
+                        bg=bg_masks.astype(np.float32),
+                        shape=np.array(roi_masks.shape, np.int64))
+    return roi_masks.shape
+
+
+def load_roi_masks(npz_path):
+    """(roi_masks (R,H,W) bool, bg_masks (R,H,W) float32) from bake_roi_masks output."""
+    z = np.load(npz_path, allow_pickle=False)
+    shape = tuple(int(s) for s in z["shape"])
+    n = int(np.prod(shape))
+    roi = np.unpackbits(z["roi_packed"])[:n].reshape(shape).astype(bool)
+    return roi, z["bg"].astype(np.float32)
+
+
+def roi_query_pixels(roi_mask_r, bg_mask_r, up):
+    """For ONE ROI: the flat pixel indices used (roi ∪ bg nonzero), their recon-grid query
+    positions ((i+0.5)*up, (j+0.5)*up), and the normalized roi/bg weight vectors restricted
+    to those pixels — so (roi_w @ recon_sub) - (bg_w @ recon_sub) reproduces the exact
+    traces_from_stack reduction on just this ROI's pixels (a small fraction of the grid)."""
+    H, W = roi_mask_r.shape
+    use = (roi_mask_r > 0) | (bg_mask_r > 0)
+    ii, jj = np.nonzero(use)
+    query = np.column_stack([(ii + 0.5) * up, (jj + 0.5) * up]).astype(np.float64)
+    rw = (roi_mask_r > 0).astype(np.float32)[ii, jj]
+    rw = rw / max(float((roi_mask_r > 0).sum()), 1.0)        # normalize over the FULL mask
+    bw = bg_mask_r.astype(np.float32)[ii, jj]
+    bw = bw / max(float(bg_mask_r.sum()), 1e-9)
+    return query, rw, bw
+
+
 def traces_from_bundle(npz_path, w0=None, w1=None):
     """{method: (R, w1-w0)} from a baked waveform bundle (portable path). Returns
     (traces_dict, w0)."""
