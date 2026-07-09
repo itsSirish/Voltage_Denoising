@@ -54,11 +54,25 @@ def _ispin(lo, hi, val, w=120):
 Signal = getattr(QtCore, "Signal", None) or QtCore.pyqtSignal
 
 
+def _magma_lut():
+    """256-row magma LUT so GUI images match the matplotlib MIP figures (which use
+    cmap='magma'); the GUI was default grayscale, which reads as much lower contrast."""
+    try:
+        return pg.colormap.get("magma").getLookupTable(0.0, 1.0, 256)
+    except Exception:
+        return None
+
+
 class SmoothImageItem(pg.ImageItem):
-    """ImageItem that BILINEARLY interpolates when zoomed in, instead of pyqtgraph's
-    default nearest-neighbour hard pixels. Without this a kriged image looks 'blocky'
-    (hard square pixels) the moment you zoom in — the matplotlib MIP figures look smooth
-    only because matplotlib interpolates the display. This makes the GUI match them."""
+    """ImageItem that (a) BILINEARLY interpolates when zoomed in (vs pyqtgraph's default
+    nearest-neighbour hard pixels) and (b) uses the MAGMA colormap, so the live GUI matches
+    the look/contrast of the matplotlib MIP figures. Without the LUT the panels are gray."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        lut = _magma_lut()
+        if lut is not None:
+            self.setLookupTable(lut)
+
     def paint(self, painter, *args):
         painter.setRenderHint(QtGui.QPainter.RenderHint.SmoothPixmapTransform, True)
         super().paint(painter, *args)
@@ -260,7 +274,7 @@ class KrigGui(QtWidgets.QMainWindow):
         L.addWidget(self.btn_final)
         # how many raw frames the smooth per-frame render reconstructs and averages
         fs_row = QtWidgets.QWidget(); fsl = QtWidgets.QHBoxLayout(fs_row); fsl.setContentsMargins(0, 0, 0, 0)
-        self.final_frames = _ispin(8, 500, 100, w=70)
+        self.final_frames = _ispin(8, 2200, 100, w=70)
         self.final_frames.setToolTip(
             "How many raw frames the smooth 'Final render' reconstructs and averages. Each frame "
             "is kriged from its OWN sample positions AND values, then the images are averaged — "
@@ -312,6 +326,7 @@ class KrigGui(QtWidgets.QMainWindow):
         self.tabs.addTab(tab1, "Spatial recon (kriging)")
         self.tabs.addTab(self._build_preproc_tab(), "Preprocessing (temporal)")
         self.tabs.addTab(self._build_snr_tab(), "Spikes & SNR (ROI)")
+        self.tabs.addTab(self._build_compare_tab(), "Compare methods (MIP)")
         splitter.addWidget(self.tabs)
         splitter.setStretchFactor(0, 0); splitter.setStretchFactor(1, 1)
         splitter.setSizes([360, 1140])
@@ -810,6 +825,60 @@ class KrigGui(QtWidgets.QMainWindow):
             lines.append(f"  {m:<9}{met['sigma']:>8.2f}{met['thr']:>9.2f}"
                          f"{met['amp']:>9.2f}{met['snr']:>8.2f}{met['count']:>7d}")
         self.snr_info.setText("\n".join(lines))
+
+    # ===================== Compare methods (MIP) tab ======================= #
+    def _build_compare_tab(self):
+        """The recon_deblur_mip figure, live: MEAN (structure) + spike-window MIP (the flash)
+        for splat/kriging/idw/nearest side by side, magma + shared per-row contrast. Reads the
+        images baked into the portable bundle, so it matches the offline figures exactly."""
+        w = QtWidgets.QWidget(); V = QtWidgets.QVBoxLayout(w)
+        top = QtWidgets.QHBoxLayout()
+        self.cmp_load = QtWidgets.QPushButton("Load method comparison (mean + spike-MIP, acq 00050)")
+        self.cmp_load.setStyleSheet("QPushButton{background:rgb(46,125,50);color:white;"
+                                    "border-radius:6px;padding:6px;}")
+        self.cmp_load.clicked.connect(self._compare_load)
+        top.addWidget(self.cmp_load); top.addStretch(1)
+        V.addLayout(top)
+        self.cmp_glw = pg.GraphicsLayoutWidget()
+        V.addWidget(self.cmp_glw, 1)
+        self.cmp_info = QtWidgets.QLabel(
+            "Click load. MEAN row = cell structure (kriging cleanest, splat shows the scan bars, "
+            "nearest grainiest); spike-MIP row = the flash over the spike frames. Magma, shared "
+            "contrast per row — same recipe as the offline recon_deblur_mip figure.")
+        self.cmp_info.setWordWrap(True); V.addWidget(self.cmp_info)
+        return w
+
+    def _compare_load(self):
+        if RS is None:
+            QtWidgets.QMessageBox.warning(self, "unavailable", "roi_snr.py not importable."); return
+        bundle = os.path.join(DATA_DIR, "roi_waveforms_00050.npz")
+        if not os.path.exists(bundle):
+            QtWidgets.QMessageBox.warning(self, "no bundle",
+                f"roi_waveforms_00050.npz not found in {DATA_DIR}"); return
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.CursorShape.WaitCursor)
+        try:
+            imgs = RS.images_from_bundle(bundle)
+            methods = list(imgs)
+            means = [imgs[m][0] for m in methods]; mips = [imgs[m][1] for m in methods]
+            allmean = np.concatenate([x.ravel() for x in means])
+            allmip = np.concatenate([x.ravel() for x in mips])
+            vlo, vhi = np.percentile(allmean, [2, 99.5])       # shared contrast per row
+            slo, shi = np.percentile(allmip, [2, 99.7])
+            self.cmp_glw.clear()
+            for j, m in enumerate(methods):
+                for row, (img, lev, tag) in enumerate([(means[j], (vlo, vhi), "MEAN"),
+                                                       (mips[j], (slo, shi), "spike-MIP")]):
+                    vb = self.cmp_glw.addViewBox(row=2 * row, col=j, lockAspect=True)
+                    vb.invertY(True)
+                    it = SmoothImageItem(); it.setImage(img.T, levels=lev); vb.addItem(it)
+                    vb.autoRange(padding=0.01)
+                    self.cmp_glw.addLabel(f"{m} — {tag}", row=2 * row + 1, col=j)
+        except Exception as e:
+            QtWidgets.QApplication.restoreOverrideCursor()
+            QtWidgets.QMessageBox.critical(self, "load failed", f"{e}\n\n{traceback.format_exc()}"); return
+        QtWidgets.QApplication.restoreOverrideCursor()
+        self.cmp_info.setText("MEAN row = structure · spike-MIP row = flash · magma, shared "
+                              "contrast per row (2–99.5% / 2–99.7%). Scroll to zoom any panel.")
 
 
 def main():

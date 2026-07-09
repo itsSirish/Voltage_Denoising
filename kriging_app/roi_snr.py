@@ -103,22 +103,41 @@ def precomputed_traces(recon_tif, roi_masks, bg_masks, w0=None, w1=None):
 # The recon tifs (~0.2-0.5 GB each) + extracted.pkl are cluster-side. bake_waveform_bundle
 # reduces them ONCE to a ~0.7 MB npz of per-method ROI traces (full length) that ships in
 # kriging_app/data/ and is read by traces_from_bundle on any desktop.
-def bake_waveform_bundle(out_npz, tifs, extracted_pkl):
-    """tifs = {method: path}. Writes out_npz with trace_<method> (R, F) full-length +
-    the method list, so the GUI can slice any window with no cluster data present."""
+def bake_waveform_bundle(out_npz, tifs, extracted_pkl, mip_w0=1600, mip_w1=2160):
+    """tifs = {method: path}. Writes out_npz with, per method: trace_<m> (R, F) full-length
+    ROI waveforms, mean_<m> (H, W) full-acq mean image (clean structure), and smip_<m> (H, W)
+    the spike-window MIP over the shared spike frames — so the GUI can reproduce the
+    multi-method mean/MIP comparison with no cluster data present."""
     roi_masks, bg_masks = load_rois(extracted_pkl)
-    saved = {}
-    methods = []
+    stacks, methods = {}, []
     for m, p in tifs.items():
         if not os.path.exists(p):
             continue
         with tifffile.TiffFile(p) as tf:
-            stack = tf.asarray(key=list(range(len(tf.pages)))).astype(np.float32)
-        saved[f"trace_{m}"] = traces_from_stack(stack, roi_masks, bg_masks).astype(np.float32)
+            stacks[m] = tf.asarray(key=list(range(len(tf.pages)))).astype(np.float32)
         methods.append(m)
-    saved["methods"] = np.array(methods)
+    # shared spike frames from the kriging global-mean band (>3 sigma in the MIP window)
+    ref = "kriging" if "kriging" in stacks else methods[0]
+    gtr = traces_from_stack(stacks[ref], roi_masks, bg_masks).mean(0)
+    gb = band_1d(gtr); sig = mad(gb)
+    pk = find_peaks(gb[mip_w0:mip_w1], 3.0 * sig) + mip_w0
+    frs = sorted({t for p_ in pk for t in range(max(0, p_ - 1), min(gtr.shape[0], p_ + 2))})
+    frs = frs or list(range(mip_w0, mip_w1))            # fallback: whole window
+    saved = {"methods": np.array(methods), "mip_frames": np.array(frs)}
+    for m in methods:
+        s = stacks[m]
+        saved[f"trace_{m}"] = traces_from_stack(s, roi_masks, bg_masks).astype(np.float32)
+        saved[f"mean_{m}"] = s.mean(0).astype(np.float32)
+        saved[f"smip_{m}"] = s[frs].max(0).astype(np.float32)
     np.savez_compressed(out_npz, **saved)
     return methods, saved[f"trace_{methods[0]}"].shape
+
+
+def images_from_bundle(npz_path):
+    """{method: (mean_img, spike_mip_img)} from a baked bundle (for the compare tab)."""
+    z = np.load(npz_path, allow_pickle=False)
+    methods = [str(m) for m in z["methods"]]
+    return {m: (z[f"mean_{m}"], z[f"smip_{m}"]) for m in methods if f"mean_{m}" in z.files}
 
 
 def traces_from_bundle(npz_path, w0=None, w1=None):
