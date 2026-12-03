@@ -1,58 +1,44 @@
-# =============================================================================
-# Voltage_Denoising — keep CODE in git, keep DATA / OUTPUTS / large binaries out.
-# The recordings live outside this repo at
-#   /scratch/sd5963/voltage_denoising_2026/data   (~199 GB, not version-controlled)
-# =============================================================================
-
-# --- Raw / processed data & arrays -------------------------------------------
-*.tif
-*.tiff
-*.pkl
-*.npy
-*.npz
-*.h5
-*.hdf5
-*.mat
-
-# --- Model weights / checkpoints ---------------------------------------------
-*.pth
-*.pt
-*.ckpt
-
-# --- Movies & figure binaries (regenerate from scripts) ----------------------
-*.gif
-*.mp4
-*.avi
-*.png
-*.jpg
-*.jpeg
-
-# --- Output / results directories --------------------------------------------
-figs/
-results/
-slurm_logs/
-denoise/results/
-denoise/results_support/
-denoise/results_srdtrans/
-denoise/data/
-
-# --- Vendored third-party repos (clone separately; they have their own git) --
-denoise/SUPPORT/
-denoise/SRDTrans/
-
-# --- Copyrighted / lab-internal documents (do NOT publish) -------------------
-*.pdf
-*.pptx
-*.ppt
-
-# --- Editor / OS / Python junk -----------------------------------------------
-.DS_Store
-.ipynb_checkpoints/
+# DenCell repository: code, experiment scripts, docs and READMEs are tracked; data, checkpoints, outputs and logs are not.
+data/
+models/
+logs/
+archive/
+papers/
+notes/
+experiments/*/*/outputs/
+presentation/dashboard/
+presentation/artifact/sources/
+.cache/
+.mplconfig_lb/
+.memory
+.claude/
 __pycache__/
 *.pyc
-*.pyo
-*.log
-.claude/
-
-# Allow small JSON configs through (override the broad rules above if needed)
-!*.gitignore
+*.lock
+*.bak*
+*.tif
+*.tiff
+*.pth
+*.ckpt
+*.npz
+*.npy
+*.h5
+*.mp4
+*.pkl
+# third-party and lab code: never pushed (vendored copies; some have no .git of their own)
+code/recon/lab/
+code/baselines/SUPPORT/
+code/baselines/CellMincer/
+code/baselines/DeepVID/
+code/recon/voltage-imaging-recon/.venv/
+code/recon/voltage-imaging-recon/Data/
+# documents and media
+*.pdf
+*.pptx
+*.docx
+*.gif
+*.zip
+*.tar.gz
+*.webp
+*.png
+!presentation/figure/*.png

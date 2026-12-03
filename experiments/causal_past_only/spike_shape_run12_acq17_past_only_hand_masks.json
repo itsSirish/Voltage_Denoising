@@ -1,0 +1,16 @@
+{
+ "causal_hand": {
+  "splitcorr": 0.43406972017026424,
+  "splitcorr_per_roi": {
+   "5": 0.43406972017026424,
+   "6": 0.184354593387823,
+   "7": 0.48210607095613356,
+   "8": 0.39177359286741753,
+   "15": 0.44308465889842946
+  },
+  "rim_median": 0.8300247192382812,
+  "rim_roi7": 1.141290307044983,
+  "bg_sigma": 17.318006531910275,
+  "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/causal_hand/denoised_00017_ep2.tif"
+ }
+}

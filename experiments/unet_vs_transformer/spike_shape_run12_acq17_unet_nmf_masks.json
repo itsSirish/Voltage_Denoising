@@ -1,0 +1,16 @@
+{
+ "unet_k4_nmfco": {
+  "splitcorr": 0.4038746205478021,
+  "splitcorr_per_roi": {
+   "5": 0.4497368726691069,
+   "6": 0.006632415531985151,
+   "7": 0.4127121579091111,
+   "8": 0.3736843071401378,
+   "15": 0.4038746205478021
+  },
+  "rim_median": 0.9291508197784424,
+  "rim_roi7": 1.0863964557647705,
+  "bg_sigma": 24.684784725123095,
+  "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/unet_k4_nmfco/denoised_00017_ep2.tif"
+ }
+}

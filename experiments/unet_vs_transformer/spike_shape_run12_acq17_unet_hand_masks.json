@@ -1,0 +1,16 @@
+{
+ "unet_k4_hand": {
+  "splitcorr": 0.42237393104033427,
+  "splitcorr_per_roi": {
+   "5": 0.4240030298802095,
+   "6": 0.06190842682646802,
+   "7": 0.4479191030696017,
+   "8": 0.38032165470302803,
+   "15": 0.42237393104033427
+  },
+  "rim_median": 0.9867824912071228,
+  "rim_roi7": 1.0876966714859009,
+  "bg_sigma": 24.813172792231768,
+  "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/unet_k4_hand/denoised_00017_ep2.tif"
+ }
+}

@@ -1,0 +1,697 @@
+[
+ {
+  "id": "ours",
+  "label": "Ours: spike-band NMF + post-processing (current, 11 footprints)",
+  "K": 11,
+  "covered": [
+   0,
+   1,
+   2,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16
+  ],
+  "iou30": [
+   0,
+   1,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16
+  ],
+  "med": 0.309,
+  "spk": [
+   0,
+   5,
+   7,
+   8,
+   15
+  ],
+  "extra": 0,
+  "span2": 1
+ },
+ {
+  "id": "ours_maps",
+  "label": "Ours: NMF maps after the map + border rule (before cell filter / dendrites / merge)",
+  "K": 16,
+  "covered": [
+   0,
+   1,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16
+  ],
+  "iou30": [
+   0,
+   1,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16
+  ],
+  "med": 0.494,
+  "spk": [
+   0,
+   5,
+   7,
+   8,
+   15
+  ],
+  "extra": 3,
+  "span2": 0
+ },
+ {
+  "id": "cnmfV_g4_nb1",
+  "label": "CNMF on V (gSig 4): maps after the same map + border rule",
+  "K": 26,
+  "covered": [
+   0,
+   1,
+   2,
+   3,
+   5,
+   6,
+   7,
+   8,
+   12,
+   14,
+   16,
+   17
+  ],
+  "iou30": [
+   0,
+   1,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   16,
+   17
+  ],
+  "med": 0.485,
+  "spk": [
+   0,
+   5,
+   7,
+   8,
+   17
+  ],
+  "extra": 4,
+  "span2": 1
+ },
+ {
+  "id": "cnmfV_g4_nb1_post",
+  "label": "CNMF on V (gSig 4) + our post-processing (cell filter, dendrites, co-firing merge)",
+  "K": 20,
+  "covered": [
+   0,
+   1,
+   3,
+   5,
+   6,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16
+  ],
+  "iou30": [
+   0,
+   1,
+   3,
+   5,
+   8,
+   12,
+   14,
+   16
+  ],
+  "med": 0.226,
+  "spk": [
+   0,
+   5,
+   8
+  ],
+  "extra": 0,
+  "span2": 1
+ },
+ {
+  "id": "cnmfV_g5_nb1",
+  "label": "CNMF on V (gSig 5): maps after the same map + border rule",
+  "K": 26,
+  "covered": [
+   0,
+   1,
+   2,
+   3,
+   5,
+   6,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16,
+   17
+  ],
+  "iou30": [
+   0,
+   1,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16,
+   17
+  ],
+  "med": 0.567,
+  "spk": [
+   0,
+   5,
+   7,
+   8,
+   15,
+   17
+  ],
+  "extra": 6,
+  "span2": 1
+ },
+ {
+  "id": "cnmfV_g5_nb1_post",
+  "label": "CNMF on V (gSig 5) + our post-processing (cell filter, dendrites, co-firing merge)",
+  "K": 20,
+  "covered": [
+   0,
+   1,
+   3,
+   5,
+   6,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16
+  ],
+  "iou30": [
+   0,
+   1,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   15,
+   16
+  ],
+  "med": 0.401,
+  "spk": [
+   0,
+   5,
+   7,
+   8,
+   15
+  ],
+  "extra": 2,
+  "span2": 0
+ },
+ {
+  "id": "cnmfV_g3_nb1",
+  "label": "CNMF on V (gSig 3): maps after the same map + border rule",
+  "K": 26,
+  "covered": [
+   0,
+   1,
+   3,
+   5,
+   6,
+   7,
+   8,
+   12,
+   14,
+   16,
+   17
+  ],
+  "iou30": [
+   0,
+   1,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   16,
+   17
+  ],
+  "med": 0.412,
+  "spk": [
+   0,
+   5,
+   7,
+   8,
+   17
+  ],
+  "extra": 3,
+  "span2": 0
+ },
+ {
+  "id": "cnmfV_g3_nb1_post",
+  "label": "CNMF on V (gSig 3) + our post-processing (cell filter, dendrites, co-firing merge)",
+  "K": 20,
+  "covered": [
+   0,
+   1,
+   3,
+   5,
+   6,
+   7,
+   8,
+   12,
+   14,
+   16
+  ],
+  "iou30": [
+   0,
+   3,
+   5,
+   7,
+   8,
+   12,
+   14,
+   16
+  ],
+  "med": 0.252,
+  "spk": [
+   0,
+   5,
+   7,
+   8
+  ],
+  "extra": 0,
+  "span2": 0
+ },
+ {
+  "id": "volpy_demo",
+  "label": "VolPy, demo setting (16-recording summary)",
+  "K": 1,
+  "covered": [
+   7
+  ],
+  "iou30": [
+   7
+  ],
+  "med": 0.0,
+  "spk": [
+   7
+  ],
+  "extra": 0,
+  "span2": 0
+ },
+ {
+  "id": "cnmfe_raw_train_concat_tavg10",
+  "label": "CNMF-E on the raw movie, best setting, concat_tavg10 (tool output)",
+  "K": 11,
+  "covered": [
+   0,
+   1,
+   5,
+   6,
+   7,
+   13,
+   16
+  ],
+  "iou30": [
+   0,
+   1,
+   5,
+   6,
+   7,
+   13
+  ],
+  "med": 0.0,
+  "spk": [
+   0,
+   5,
+   6,
+   7
+  ],
+  "extra": 4,
+  "span2": 0
+ },
+ {
+  "id": "cnmfe_raw_train_concat_tavg10_noeval",
+  "label": "CNMF-E on the raw movie, best setting, concat_tavg10_noeval (all components, CaImAn's rejection switched off)",
+  "K": 23,
+  "covered": [
+   0,
+   1,
+   3,
+   5,
+   6,
+   7,
+   13,
+   14,
+   15,
+   16
+  ],
+  "iou30": [
+   0,
+   1,
+   3,
+   5,
+   6,
+   7,
+   13,
+   14,
+   15
+  ],
+  "med": 0.285,
+  "spk": [
+   0,
+   5,
+   6,
+   7,
+   15
+  ],
+  "extra": 10,
+  "span2": 0
+ },
+ {
+  "id": "cnmfe_hp_train_union_rep1",
+  "label": "CNMF-E on the high-passed movie, best setting, union_rep1 (tool output)",
+  "K": 390,
+  "covered": [
+   0,
+   3,
+   5,
+   7,
+   8,
+   10,
+   11,
+   14,
+   15
+  ],
+  "iou30": [
+   3,
+   5,
+   7,
+   11,
+   14,
+   15
+  ],
+  "med": 0.188,
+  "spk": [
+   5,
+   7,
+   15
+  ],
+  "extra": 376,
+  "span2": 0
+ },
+ {
+  "id": "cnmfe_hp_train_union_noeval_rep2",
+  "label": "CNMF-E on the high-passed movie, best setting, union_noeval_rep2 (all components, CaImAn's rejection switched off)",
+  "K": 705,
+  "covered": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17
+  ],
+  "iou30": [
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15
+  ],
+  "med": 0.342,
+  "spk": [
+   4,
+   5,
+   6,
+   7,
+   15
+  ],
+  "extra": 668,
+  "span2": 1
+ },
+ {
+  "id": "cnmf_raw_train_concat_tavg10",
+  "label": "CNMF on the raw movie, best setting, concat_tavg10 (tool output)",
+  "K": 11,
+  "covered": [
+   0,
+   1,
+   5,
+   7,
+   12,
+   15,
+   16
+  ],
+  "iou30": [
+   1,
+   5,
+   7,
+   12,
+   15
+  ],
+  "med": 0.0,
+  "spk": [
+   5,
+   7,
+   15
+  ],
+  "extra": 4,
+  "span2": 0
+ },
+ {
+  "id": "cnmf_raw_train_concat_sweepbest_noeval",
+  "label": "CNMF on the raw movie, best setting, concat_sweepbest_noeval (all components, CaImAn's rejection switched off)",
+  "K": 286,
+  "covered": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18
+  ],
+  "iou30": [
+   1,
+   3,
+   4,
+   5,
+   7,
+   9,
+   10,
+   11,
+   12,
+   14,
+   15,
+   17,
+   18
+  ],
+  "med": 0.336,
+  "spk": [
+   4,
+   5,
+   7,
+   15,
+   17
+  ],
+  "extra": 246,
+  "span2": 1
+ },
+ {
+  "id": "volpy_train_union_rep1",
+  "label": "VolPy (Mask R-CNN), best setting, union_rep1 (tool output)",
+  "K": 16,
+  "covered": [
+   0,
+   1,
+   5,
+   7,
+   8,
+   12,
+   13,
+   14,
+   15,
+   16
+  ],
+  "iou30": [
+   0,
+   5,
+   7,
+   8,
+   12,
+   13,
+   14,
+   15,
+   16
+  ],
+  "med": 0.291,
+  "spk": [
+   0,
+   5,
+   7,
+   8,
+   15
+  ],
+  "extra": 5,
+  "span2": 0
+ },
+ {
+  "id": "ours17",
+  "label": "Ours: spike-band NMF + border rule on recording 17 alone (2026-11-13 run)",
+  "K": 13,
+  "covered": [
+   0,
+   6,
+   7,
+   8,
+   15
+  ],
+  "iou30": [
+   0,
+   6,
+   7,
+   8,
+   15
+  ],
+  "med": 0.0,
+  "spk": [
+   0,
+   6,
+   7,
+   8,
+   15
+  ],
+  "extra": 4,
+  "span2": 0
+ },
+ {
+  "id": "cnmfe_raw_17",
+  "label": "CNMF-E on the raw movie, best setting, recording 17 alone",
+  "K": 0,
+  "covered": [],
+  "iou30": [],
+  "med": 0.0,
+  "spk": [],
+  "extra": 0,
+  "span2": 0
+ },
+ {
+  "id": "cnmfe_hp_17",
+  "label": "CNMF-E on the high-passed movie, best setting, recording 17 alone",
+  "K": 63,
+  "covered": [
+   7
+  ],
+  "iou30": [],
+  "med": 0.0,
+  "spk": [],
+  "extra": 62,
+  "span2": 0
+ },
+ {
+  "id": "cnmf_raw_17",
+  "label": "CNMF on the raw movie, best setting, recording 17 alone",
+  "K": 2,
+  "covered": [
+   5
+  ],
+  "iou30": [
+   5
+  ],
+  "med": 0.0,
+  "spk": [
+   5
+  ],
+  "extra": 1,
+  "span2": 0
+ },
+ {
+  "id": "volpy_17",
+  "label": "VolPy (Mask R-CNN), best setting, recording 17 alone",
+  "K": 6,
+  "covered": [
+   0,
+   1,
+   7,
+   14,
+   16
+  ],
+  "iou30": [
+   0,
+   7,
+   14,
+   16
+  ],
+  "med": 0.0,
+  "spk": [
+   0,
+   7
+  ],
+  "extra": 1,
+  "span2": 0
+ }
+]

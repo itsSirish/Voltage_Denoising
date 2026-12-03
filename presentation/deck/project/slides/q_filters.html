@@ -1,0 +1,7 @@
+<section id="q_filters">
+<p class="eyebrow">PI QUESTION 2 · THE SPATIAL FILTERS</p>
+<h2>48 distinct 3 × 3 filters that act mostly as local averages</h2>
+<img class="fig" src="/_blob/41b4992b9979f6d517b3cfbe69925a5f" alt="All 48 first-layer filters, their shape components and their plain-average share">
+<p class="note">Not duplicates: all 48 shapes differ (effective rank 6.7 of 9). Replacing each with a plain average keeps 94% of spike height; removing the average part keeps 8%. Layers 2–5 matter: plain averages there keep 8%. No dead channels; removing any one costs at most 16%.</p>
+<aside>A 3x3 filter has 9 numbers, so 48 of them are linearly dependent by necessity; with ReLU and different biases they still compute different things. Source: filters.json in the same outputs folder.</aside>
+</section>

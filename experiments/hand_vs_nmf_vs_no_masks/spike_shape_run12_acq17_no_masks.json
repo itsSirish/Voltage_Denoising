@@ -1,0 +1,16 @@
+{
+ "rc_k0": {
+  "splitcorr": 0.44314291714559706,
+  "splitcorr_per_roi": {
+   "5": 0.44314291714559706,
+   "6": 0.07234340349520302,
+   "7": 0.4965559827396221,
+   "8": 0.40666751629816145,
+   "15": 0.4432165849617191
+  },
+  "rim_median": 1.05413019657135,
+  "rim_roi7": 1.05413019657135,
+  "bg_sigma": 34.85273553061145,
+  "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/rc_k0/denoised_00017_ep2.tif"
+ }
+}

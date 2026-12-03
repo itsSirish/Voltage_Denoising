@@ -1,0 +1,11 @@
+<section id="data">
+<p class="eyebrow">THE DATA AND THE RULER</p>
+<h2>Every score comes from frames the model never trained on</h2>
+<div class="cards">
+<div class="card"><p class="big">440 Hz</p><p class="lead">run12: 17 acquisitions of 4,400 frames (10 s), 180 × 468 px, 19 hand-drawn cells</p></div>
+<div class="card"><p class="big">1–16 · 17</p><p class="lead">Acquisitions 1–16 train the model. Acquisition 17 is never seen in training.</p></div>
+<div class="card"><p class="big">33 spikes</p><p class="lead">Detected once on the raw movie and frozen. Every method is scored at the same frames.</p></div>
+</div>
+<p class="note">Scores: background noise σ in ADU (lower is better), spike height kept (raw = 1), d′ = spike height ÷ background noise (higher is better). Raw run12: σ 552 ADU, d′ 1.27. Input movies: our adaptive_yfloor reconstruction of the scanned samples.</p>
+<aside>Recordings: run11, run12, run14, run16 (440 Hz, 17 acquisitions each, acq 17 held out) and V1 single recordings at 330, 440, 608, 880 Hz. d′ in the scorer is median event height divided by background sigma (score_one_ruler.py line 199).</aside>
+</section>

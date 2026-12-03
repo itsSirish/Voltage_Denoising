@@ -1,0 +1,125 @@
+{
+ "ref": "/scratch/vsp7230/Voltage_Denoising/data/run12/recon/recon_00017_adaptive_yfloor.tif",
+ "roistack": "/scratch/vsp7230/Voltage_Denoising/data/run12/masks/hand_masks.tif",
+ "bg_dilate": 8,
+ "estimator": "successive-difference MAD, bg = outside all ROIs dilated 8 px",
+ "amplitude": "ratio of the 51-frame high-passed ROI-mean trace at each frozen event frame",
+ "events_detected_on": "raw, 5.0 sigma of the 51-frame high-pass",
+ "n_events": 33,
+ "events_per_roi": [
+  [
+   1290
+  ],
+  [],
+  [],
+  [],
+  [
+   3715
+  ],
+  [
+   44,
+   47,
+   50,
+   1511,
+   2203,
+   2321,
+   2430
+  ],
+  [
+   3082,
+   3086
+  ],
+  [
+   580,
+   1651,
+   1655,
+   1658,
+   2911
+  ],
+  [
+   2910,
+   2914,
+   2991,
+   3075,
+   3080,
+   3289,
+   3293
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   667,
+   673,
+   764,
+   767,
+   1553,
+   1557,
+   2112,
+   2433,
+   4341
+  ],
+  [],
+  [
+   2654
+  ],
+  []
+ ],
+ "rows": [
+  {
+   "name": "raw",
+   "path": "/scratch/vsp7230/Voltage_Denoising/data/run12/recon/recon_00017_adaptive_yfloor.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 552.348,
+   "cell_sigma": 835.55,
+   "noise_cut": 1.0,
+   "amp": 1.0,
+   "amp_p25": 1.0,
+   "amp_p75": 1.0,
+   "median_height": 703.2,
+   "dprime": 1.27,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0,
+    "4": 1.0,
+    "5": 1.0,
+    "6": 1.0,
+    "7": 1.0,
+    "8": 1.0,
+    "15": 1.0,
+    "17": 1.0
+   }
+  },
+  {
+   "name": "hand_past_rep4_s3",
+   "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/hand_past_rep4_s3/denoised_00017_ep2.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 19.285,
+   "cell_sigma": 95.009,
+   "noise_cut": 28.64,
+   "amp": 0.8499,
+   "amp_p25": 0.7327,
+   "amp_p75": 0.9855,
+   "median_height": 629.4,
+   "dprime": 32.64,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0362879862778993,
+    "4": 0.49263713336076975,
+    "5": 0.9672009273684652,
+    "6": 0.6888849644848503,
+    "7": 1.0197534090132845,
+    "8": 0.6902446035921285,
+    "15": 0.9185004003532656,
+    "17": 0.5708128440686745
+   }
+  }
+ ]
+}

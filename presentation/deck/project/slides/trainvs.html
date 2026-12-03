@@ -1,0 +1,7 @@
+<section id="trainvs" class="alt">
+<p class="eyebrow">TRAINING VS INFERENCE</p>
+<h2>The measured frame is only ever a target</h2>
+<img class="fig" src="/_blob/7f9d20629f1b83094fc0e155a5425079" alt="Left: training, the loss compares the output with the measured frame. Right: inference, the same forward pass with no loss and no masks">
+<p class="note">Stage A trains the temporal branch alone. A2 adds the spatial CNN (pixel loss, 3 × 3 blind square). B adds the cell terms and the 9 × 9 blind square. Inference is the same forward pass: no loss, no masks. Adding 8,593 ADU to one pixel changes its own output by exactly 0.</p>
+<aside>Stage B loss: 0.85 L1 + 0.15 L2 per pixel against the measured frame (spike pixels weighted up to 5x) + 2 x cell trace term + 1 x cell spike-height term + 0.5 x mean(C squared). Training-only input changes: 15% of frame-t pixels replaced by a neighbour, 15% context-frame dropout, random shorter windows.</aside>
+</section>

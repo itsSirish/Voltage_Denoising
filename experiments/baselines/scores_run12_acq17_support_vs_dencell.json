@@ -1,0 +1,255 @@
+{
+ "ref": "data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00017_adaptive_yfloor.tif",
+ "roistack": "data/raw_runs/run12/roistack.tif",
+ "bg_dilate": 8,
+ "estimator": "successive-difference MAD, bg = outside all ROIs dilated 8 px",
+ "amplitude": "ratio of the 51-frame high-passed ROI-mean trace at each frozen event frame",
+ "events_detected_on": "raw, 5.0 sigma of the 51-frame high-pass",
+ "n_events": 33,
+ "events_per_roi": [
+  [
+   1290
+  ],
+  [],
+  [],
+  [],
+  [
+   3715
+  ],
+  [
+   44,
+   47,
+   50,
+   1511,
+   2203,
+   2321,
+   2430
+  ],
+  [
+   3082,
+   3086
+  ],
+  [
+   580,
+   1651,
+   1655,
+   1658,
+   2911
+  ],
+  [
+   2910,
+   2914,
+   2991,
+   3075,
+   3080,
+   3289,
+   3293
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   667,
+   673,
+   764,
+   767,
+   1553,
+   1557,
+   2112,
+   2433,
+   4341
+  ],
+  [],
+  [
+   2654
+  ],
+  []
+ ],
+ "rows": [
+  {
+   "name": "raw",
+   "path": "data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00017_adaptive_yfloor.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 552.348,
+   "cell_sigma": 835.55,
+   "noise_cut": 1.0,
+   "amp": 1.0,
+   "amp_p25": 1.0,
+   "amp_p75": 1.0,
+   "median_height": 703.2,
+   "dprime": 1.27,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0,
+    "4": 1.0,
+    "5": 1.0,
+    "6": 1.0,
+    "7": 1.0,
+    "8": 1.0,
+    "15": 1.0,
+    "17": 1.0
+   }
+  },
+  {
+   "name": "support_bs3",
+   "path": "denoise/results_support_run12_yfloor_bs3_meeting_20260910/denoised_00017_ep499_commonaligned.tif",
+   "frames": 4340,
+   "t_offset": 30,
+   "events_outside_movie": 0,
+   "bg_sigma": 534.092,
+   "cell_sigma": 640.753,
+   "noise_cut": 1.03,
+   "amp": 0.1034,
+   "amp_p25": -0.0459,
+   "amp_p75": 0.5503,
+   "median_height": 87.1,
+   "dprime": 0.16,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 0.4819189906530619,
+    "4": -1.1797422838669622,
+    "5": 0.1180324346486669,
+    "6": 0.44524387879568433,
+    "7": -0.045934100799363484,
+    "8": 0.014426980025039329,
+    "15": 0.4390760024321348,
+    "17": 0.889642284087091
+   }
+  },
+  {
+   "name": "support_bs5",
+   "path": "denoise/results_support_run12_yfloor_bs5_meeting_20260910/denoised_00017_ep499_commonaligned.tif",
+   "frames": 4340,
+   "t_offset": 30,
+   "events_outside_movie": 0,
+   "bg_sigma": 110.362,
+   "cell_sigma": 273.7,
+   "noise_cut": 5.0,
+   "amp": 0.0736,
+   "amp_p25": -2.5743,
+   "amp_p75": 0.6998,
+   "median_height": 72.8,
+   "dprime": 0.66,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": -3.675454917468525,
+    "4": -5.877356213343977,
+    "5": 0.5820061901313878,
+    "6": -3.11865303973612,
+    "7": 0.8459112309345855,
+    "8": -3.994660184791433,
+    "15": -0.16313495246566978,
+    "17": -1.2376771587643256
+   }
+  },
+  {
+   "name": "dencell_hand",
+   "path": "key_results/experiments/ablate_20261101/runs/rc_k19/denoised_00017_ep2.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 13.032,
+   "cell_sigma": 94.756,
+   "noise_cut": 42.38,
+   "amp": 0.8393,
+   "amp_p25": 0.7987,
+   "amp_p75": 0.9602,
+   "median_height": 591.3,
+   "dprime": 45.37,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0401792372913767,
+    "4": 0.2782518922511353,
+    "5": 0.9552915345876248,
+    "6": 0.659717730180035,
+    "7": 0.9602067106328864,
+    "8": 0.8293176165477956,
+    "15": 0.8223146145182363,
+    "17": 0.49434767841922644
+   }
+  },
+  {
+   "name": "dencell_nmf",
+   "path": "key_results/experiments/ablate_20261101/runs/dend_merged_rep4/denoised_00017_ep2.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 12.238,
+   "cell_sigma": 41.871,
+   "noise_cut": 45.13,
+   "amp": 0.8781,
+   "amp_p25": 0.7736,
+   "amp_p75": 0.99,
+   "median_height": 613.9,
+   "dprime": 50.16,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0439765504291025,
+    "4": 0.15075377678425358,
+    "5": 1.1173705712355624,
+    "6": 0.5645286443193536,
+    "7": 0.9084416637374568,
+    "8": 0.7736332849866614,
+    "15": 0.8391349153860479,
+    "17": 0.3590575350305125
+   }
+  },
+  {
+   "name": "dencell_nmf_past",
+   "path": "key_results/experiments/ablate_20261101/runs/causal_dend_merged_rep4/denoised_00017_ep2.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 9.896,
+   "cell_sigma": 42.468,
+   "noise_cut": 55.82,
+   "amp": 0.9253,
+   "amp_p25": 0.7476,
+   "amp_p75": 0.9734,
+   "median_height": 640.9,
+   "dprime": 64.77,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.1004455236809496,
+    "4": 0.13847921276713152,
+    "5": 1.0339647707635016,
+    "6": 0.6259615262899061,
+    "7": 0.9522985113109701,
+    "8": 0.7362423824772422,
+    "15": 0.8937226171850408,
+    "17": 0.3819600510507431
+   }
+  },
+  {
+   "name": "dencell_hand_past",
+   "path": "key_results/experiments/ablate_20261101/runs/causal_hand/denoised_00017_ep2.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 18.673,
+   "cell_sigma": 91.478,
+   "noise_cut": 29.58,
+   "amp": 0.8198,
+   "amp_p25": 0.6343,
+   "amp_p75": 0.9297,
+   "median_height": 555.4,
+   "dprime": 29.74,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0118451358824518,
+    "4": 0.5983010396108077,
+    "5": 0.902803697497817,
+    "6": 0.6262527738137825,
+    "7": 0.9637846935106504,
+    "8": 0.6342759931938611,
+    "15": 0.819836175277996,
+    "17": 0.5270861560322435
+   }
+  }
+ ]
+}

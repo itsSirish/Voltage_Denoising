@@ -1,0 +1,136 @@
+{
+ "ref": "/scratch/vsp7230/Voltage_Denoising/data/run14/recon/recon_00017_adaptive_yfloor.tif",
+ "roistack": "/scratch/vsp7230/Voltage_Denoising/data/run14/masks/hand_masks.tif",
+ "bg_dilate": 8,
+ "estimator": "successive-difference MAD, bg = outside all ROIs dilated 8 px",
+ "amplitude": "ratio of the 51-frame high-passed ROI-mean trace at each frozen event frame",
+ "events_detected_on": "raw, 5.0 sigma of the 51-frame high-pass",
+ "n_events": 27,
+ "events_per_roi": [
+  [],
+  [
+   2123,
+   3577
+  ],
+  [
+   1344,
+   1578,
+   1643,
+   1772,
+   1852,
+   1915,
+   2054,
+   2276,
+   2364,
+   2849,
+   2853,
+   3065,
+   3288,
+   3943
+  ],
+  [
+   1852,
+   2181,
+   2204,
+   2276,
+   2603,
+   2854,
+   3065
+  ],
+  [
+   2331,
+   2336
+  ],
+  [],
+  [],
+  [],
+  [
+   2025
+  ],
+  [],
+  [],
+  [],
+  [],
+  [
+   2548
+  ],
+  [],
+  [],
+  [],
+  []
+ ],
+ "rows": [
+  {
+   "name": "raw",
+   "path": "/scratch/vsp7230/Voltage_Denoising/data/run14/recon/recon_00017_adaptive_yfloor.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 392.079,
+   "cell_sigma": 714.997,
+   "noise_cut": 1.0,
+   "amp": 1.0,
+   "amp_p25": 1.0,
+   "amp_p75": 1.0,
+   "median_height": 482.8,
+   "dprime": 1.23,
+   "n_events": 27,
+   "amp_per_roi": {
+    "1": 1.0,
+    "2": 1.0,
+    "3": 1.0,
+    "4": 1.0,
+    "8": 1.0,
+    "13": 1.0
+   }
+  },
+  {
+   "name": "best_run14_ep5",
+   "path": "/state/partition1/job-24246861/vd_best_24246861/den_ep5.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 8.085,
+   "cell_sigma": 35.767,
+   "noise_cut": 48.49,
+   "amp": 0.8542,
+   "amp_p25": 0.7621,
+   "amp_p75": 0.9792,
+   "median_height": 404.8,
+   "dprime": 50.07,
+   "n_events": 27,
+   "amp_per_roi": {
+    "1": 0.9874539184383417,
+    "2": 0.8960560166252627,
+    "3": 0.8042890976415797,
+    "4": 0.9676008825989364,
+    "8": 0.24090774055959172,
+    "13": 0.08135640171169187
+   }
+  },
+  {
+   "name": "old_merged_footprints",
+   "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/alldata_20261111/runs/cur_run14/denoised_00017.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 7.299,
+   "cell_sigma": 32.747,
+   "noise_cut": 53.72,
+   "amp": 0.8917,
+   "amp_p25": 0.7473,
+   "amp_p75": 0.9567,
+   "median_height": 433.8,
+   "dprime": 59.44,
+   "n_events": 27,
+   "amp_per_roi": {
+    "1": 0.9975672105091269,
+    "2": 0.7930660874287291,
+    "3": 0.9267585803834062,
+    "4": 0.9264292371126315,
+    "8": 0.3032595023519641,
+    "13": 0.10141169643783393
+   }
+  }
+ ]
+}

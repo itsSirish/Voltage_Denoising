@@ -1,0 +1,177 @@
+{
+ "ref": "/scratch/vsp7230/Voltage_Denoising/data/run12/recon/recon_00017_adaptive_yfloor.tif",
+ "roistack": "/scratch/vsp7230/Voltage_Denoising/data/run12/masks/hand_masks.tif",
+ "bg_dilate": 8,
+ "estimator": "successive-difference MAD, bg = outside all ROIs dilated 8 px",
+ "amplitude": "ratio of the 51-frame high-passed ROI-mean trace at each frozen event frame",
+ "events_detected_on": "raw, 5.0 sigma of the 51-frame high-pass",
+ "n_events": 33,
+ "events_per_roi": [
+  [
+   1290
+  ],
+  [],
+  [],
+  [],
+  [
+   3715
+  ],
+  [
+   44,
+   47,
+   50,
+   1511,
+   2203,
+   2321,
+   2430
+  ],
+  [
+   3082,
+   3086
+  ],
+  [
+   580,
+   1651,
+   1655,
+   1658,
+   2911
+  ],
+  [
+   2910,
+   2914,
+   2991,
+   3075,
+   3080,
+   3289,
+   3293
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   667,
+   673,
+   764,
+   767,
+   1553,
+   1557,
+   2112,
+   2433,
+   4341
+  ],
+  [],
+  [
+   2654
+  ],
+  []
+ ],
+ "rows": [
+  {
+   "name": "raw",
+   "path": "/scratch/vsp7230/Voltage_Denoising/data/run12/recon/recon_00017_adaptive_yfloor.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 552.348,
+   "cell_sigma": 835.55,
+   "noise_cut": 1.0,
+   "amp": 1.0,
+   "amp_p25": 1.0,
+   "amp_p75": 1.0,
+   "median_height": 703.2,
+   "dprime": 1.27,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0,
+    "4": 1.0,
+    "5": 1.0,
+    "6": 1.0,
+    "7": 1.0,
+    "8": 1.0,
+    "15": 1.0,
+    "17": 1.0
+   }
+  },
+  {
+   "name": "best_run12_ep5",
+   "path": "/state/partition1/job-24246859/vd_best_24246859/den_ep5.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 24.625,
+   "cell_sigma": 55.101,
+   "noise_cut": 22.43,
+   "amp": 0.9273,
+   "amp_p25": 0.8184,
+   "amp_p75": 1.0162,
+   "median_height": 680.0,
+   "dprime": 27.61,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.059140466046597,
+    "4": 0.1438879018200178,
+    "5": 0.9831203500724864,
+    "6": 0.5777653086329111,
+    "7": 0.9681353002851322,
+    "8": 0.8184384323703522,
+    "15": 0.974074217501578,
+    "17": 0.36124034338068917
+   }
+  },
+  {
+   "name": "old_merged_footprints",
+   "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/dend_merged_rep4/denoised_00017_ep2.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 12.238,
+   "cell_sigma": 41.871,
+   "noise_cut": 45.13,
+   "amp": 0.8781,
+   "amp_p25": 0.7736,
+   "amp_p75": 0.99,
+   "median_height": 613.9,
+   "dprime": 50.16,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0439765504291025,
+    "4": 0.15075377678425358,
+    "5": 1.1173705712355624,
+    "6": 0.5645286443193536,
+    "7": 0.9084416637374568,
+    "8": 0.7736332849866614,
+    "15": 0.8391349153860479,
+    "17": 0.3590575350305125
+   }
+  },
+  {
+   "name": "hand_masks",
+   "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/hand19_rep4/denoised_00017_ep2.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 10.385,
+   "cell_sigma": 95.401,
+   "noise_cut": 53.19,
+   "amp": 0.8965,
+   "amp_p25": 0.7648,
+   "amp_p75": 0.981,
+   "median_height": 620.3,
+   "dprime": 59.73,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0840273103458826,
+    "4": 0.5677052403025852,
+    "5": 0.9307583195638184,
+    "6": 0.7153719361704636,
+    "7": 1.0260888973644495,
+    "8": 0.7536556774122932,
+    "15": 0.910622126380129,
+    "17": 0.6643324474972937
+   }
+  }
+ ]
+}

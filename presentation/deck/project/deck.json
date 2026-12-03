@@ -1,0 +1,64 @@
+{
+ "v": 5,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-03T03:58:42Z"
+ },
+ "lists": "css",
+ "format": {
+  "v": 1,
+  "shared": [
+   "project/deck.css"
+  ]
+ },
+ "title": "DenCell: Results and Experiments",
+ "order": [
+  "cover",
+  "data",
+  "model",
+  "trainvs",
+  "masks",
+  "r_masks",
+  "r_baselines",
+  "r_recordings",
+  "r_subsets",
+  "r_variants",
+  "q_branches",
+  "q_fusion",
+  "q_filters",
+  "q_reach",
+  "q_prederr",
+  "open",
+  "map"
+ ],
+ "cover": "cover",
+ "sections": {
+  "s1": {
+   "description": "What DenCell is: data, model, training and inference, masks.",
+   "start": "cover"
+  },
+  "s2": {
+   "description": "Results on held-out data: masks, baselines, recordings, mask transfer, single changes.",
+   "start": "r_masks"
+  },
+  "s3": {
+   "description": "The PI's questions: branches, fusion, filters, prediction error.",
+   "start": "q_branches"
+  },
+  "s4": {
+   "description": "Open items and where everything is.",
+   "start": "open"
+  }
+ },
+ "faces": {
+  "space-grotesk": {
+   "family": "Space Grotesk",
+   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"
+  },
+  "inter": {
+   "family": "Inter",
+   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"
+  }
+ },
+ "designSystems": []
+}
