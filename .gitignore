@@ -43,3 +43,4 @@ code/recon/voltage-imaging-recon/Data/
 *.png
 !presentation/figure/*.png
 !presentation/figure/*.pdf
+presentation/figure/data/
