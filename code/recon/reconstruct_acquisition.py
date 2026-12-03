@@ -59,7 +59,7 @@ def main() -> None:
     ap.add_argument("--root", default="/scratch/vsp7230/Voltage_Denoising")
     ap.add_argument("--data", default="/scratch/vsp7230/Voltage_Denoising/data")
     ap.add_argument("--params", default="/scratch/vsp7230/Voltage_Denoising/data/old_fov3/splat_params.json")
-    ap.add_argument("--out_dir", default="/scratch/vsp7230/Voltage_Denoising/recon_train_adaptive")
+    ap.add_argument("--out_dir", default="/scratch/vsp7230/Voltage_Denoising/experiments/new_runs/recon")
     ap.add_argument("--procs", type=int, default=30)
     opt = ap.parse_args()
 

@@ -1,0 +1,16 @@
+<p>Each tool was run the way CaImAn's own demo files run it (sources: <code>demos/general/params_demo_pipeline.json</code> for CNMF,
+<code>params_demo_pipeline_cnmfE.json</code> for CNMF-E, <code>demo_pipeline_voltage_imaging.py</code> for VolPy; CaImAn 1.13.2), on the raw movie.
+CNMF-E was also run on the high-passed movie (raw minus its 31-frame running mean, the band our method uses), with the calcium settings replaced by
+voltage ones (no decay model, no temporal down-sampling). Then the key parameters were swept on one training recording (acq 16) so the settings
+cannot be blamed:</p>
+<ul>
+<li><b>CNMF-E</b>: gSig 3, 5, 7 px (gSiz = 4&middot;gSig+1, as in the demo) &times; min_corr .6, .7, .8 &times; min_pnr 4, 7, 10, 15 (raw) or 5, 6, 7, 9
+(high-passed; its peak-to-noise values are lower) &mdash; 36 settings each. Demo values: gSig 3, min_corr .8, min_pnr 10.</li>
+<li><b>CNMF</b>: gSig 4, 6, 8 px &times; components per patch 2, 4, 8 &mdash; 9 settings (demo: gSig 4, 4 per patch, 31&times;31-px patches), each with the demo's refit and
+quality control (SNR &ge; 2, r &ge; .85, CNN &ge; .99).</li>
+<li><b>VolPy</b>: Mask R-CNN detection confidence .1-.9 &times; size range (demo &radic;area 5-22 px, 5-30 px for our 15-25-px cells, no limit) &times;
+correlation image with and without the demo's optional Gaussian blur &mdash; 54 settings, on the 16-recording summary and on every recording.</li>
+</ul>
+<p>The best setting of each tool was chosen with the hand ROIs (most cells matched by the tool's own accepted output, ties broken by cells matched among all its components; a choice that favours the tools),
+run on all 17 recordings, and pooled over the 16 training recordings with CaImAn's multi-session registration (and, for the raw-movie tools, also fitted
+once on a 10&times;-averaged concatenation of all 16). Components that CaImAn's quality control rejected are reported separately ("noeval").</p>

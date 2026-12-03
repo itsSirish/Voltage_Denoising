@@ -215,7 +215,7 @@ np.savez_compressed(O + 'mismatch_traces.npz', frames=main['frames'], **{f'roi_{
                     causal_frames=caus['frames'] if caus else np.zeros(0))
 print(json.dumps(ST, indent=1, default=str)[:6000], flush=True)
 
-# ---------------- figures ----------------
+# ---------------- archive/code/figures_old ----------------
 C_Y, C_T, C_S, C_O, C_C, C_D = '#9a9a9a', '#2171b5', '#1b9e77', '#111111', '#7b3294', '#e6550d'
 def trace_fig(res, fname, title):
     fig, axs = plt.subplots(2, 3, figsize=(16, 6.4), gridspec_kw=dict(height_ratios=[1.5, 1]), sharex='col')

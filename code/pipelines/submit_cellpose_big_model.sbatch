@@ -8,7 +8,7 @@
 #SBATCH --mem=64GB
 #SBATCH --gres=gpu:1
 #SBATCH --no-requeue
-# FULLY PER-RECORDING, RANDOM INIT (zero-shot / internal learning), original dencell/train.py:
+# FULLY PER-RECORDING, RANDOM INIT (zero-shot / internal learning), original code/dencell/train.py:
 #  stage A = blind centre-frame TimeSformer (grandparent sf_run12_yfloor_4400 settings: blind, lr 2e-4, l1_frac 0.5, uniform, no masks)
 #  stage B = epoch2 final-stage recipe on the same recording, init from stage A, THIS recording's automatic Cellpose masks,
 #            50/50 draws, 10-epoch cosine, stopped after epoch 3 (= the acq17_only_ep3 setting); then inference on the same recording.

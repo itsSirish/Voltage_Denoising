@@ -77,7 +77,7 @@ def _list_files(stage, acqs):
 class VoltageWindowDataset(Dataset):
     """Set `crop` and/or `augment` to train on random square patches with D4 augmentation.
 
-    WHY (measured 2026-08-19, docs/reports/POSITION_AND_MASK_AUDIT_20260819.md).  With the
+    WHY (measured 2026-08-19, archive/docs/reports/POSITION_AND_MASK_AUDIT_20260819.md).  With the
     default (crop=None, augment=False) every sample is the WHOLE padded frame, so the model
     sees one identical spatial layout 8,784 times per epoch while carrying a learned
     per-absolute-position decoder query.  Roll the input 4 px, denoise, roll back and the

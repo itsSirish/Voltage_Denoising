@@ -2,7 +2,7 @@
 "Spikes & SNR" tab.
 
 Two data sources feed the SAME waveform+threshold panel:
-  (A) a PRECOMPUTED recon stack (data/oldfov3/recon_00050_<method>.tif) -> instant, all ROIs,
+  (A) a PRECOMPUTED recon stack (data/old_fov3/recon_00050_<method>.tif) -> instant, all ROIs,
       and its spike-SNR matches our offline analysis exactly.
   (B) a window reconstructed LIVE from the raw with tuned params, at ROI pixels only
       (fast enough because we skip the ~57k full grid) -> shows what a param does.
@@ -270,8 +270,8 @@ if __name__ == "__main__":
     # numeric self-check: ROI5 kriging over 1600-2160 must reproduce the offline SNR ~4.97
     import sys
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    roi_masks, bg_masks = load_rois(os.path.join(root, "data/oldfov3/extracted.pkl"))
-    tr, s0 = precomputed_traces(os.path.join(root, "data/oldfov3/recon_00050_kriging.tif"),
+    roi_masks, bg_masks = load_rois(os.path.join(root, "data/old_fov3/extracted.pkl"))
+    tr, s0 = precomputed_traces(os.path.join(root, "data/old_fov3/recon_00050_kriging.tif"),
                                 roi_masks, bg_masks, 1600, 2160)
     b = band_1d(tr[5])
     for thr in (3.0, 4.0, 5.0):

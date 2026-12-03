@@ -1,0 +1,9 @@
+sweep/cnmf_raw/acq16_g4_k2 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 4 2 -
+sweep/cnmf_raw/acq16_g4_k4 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 4 4 -
+sweep/cnmf_raw/acq16_g4_k8 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 4 8 -
+sweep/cnmf_raw/acq16_g6_k2 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 6 2 -
+sweep/cnmf_raw/acq16_g6_k4 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 6 4 -
+sweep/cnmf_raw/acq16_g6_k8 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 6 8 -
+sweep/cnmf_raw/acq16_g8_k2 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 8 2 -
+sweep/cnmf_raw/acq16_g8_k4 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 8 4 -
+sweep/cnmf_raw/acq16_g8_k8 cnmf raw /scratch/vsp7230/Voltage_Denoising/data/training_inputs/data_run12_yfloor_sessionaligned_reflectpad16/recon_00016_adaptive_yfloor.tif 1 8 8 -

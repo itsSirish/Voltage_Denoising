@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np,tifffile
 from scipy.ndimage import gaussian_filter
 from skimage.registration import phase_cross_correlation
-ROOT=Path(__file__).resolve().parents[3];sys.path.insert(0,str(ROOT/'recon/voltage-imaging-recon'))
+ROOT=Path(__file__).resolve().parents[3];sys.path.insert(0,str(ROOT/'recon/code/recon'))
 from vrecon.geometry import build_scan_model
 from vrecon.methods import recon_one
 from probe_alignment import shift
@@ -31,8 +31,8 @@ def chunk(indices):
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--index',type=int,required=True);ap.add_argument('--workers',type=int,default=4);args=ap.parse_args()
     assert os.environ.get('SLURM_JOB_ID')
-    run=['run14','run16'][args.index//17];acq=args.index%17+1;base=ROOT/'data/raw_runs'/run
-    raw=next(base.glob(f'*_{acq:05d}.tif'));lab=base/(raw.stem+'_splatted_aligned_to_session.tif');source=ROOT/'data/raw_runs/reconstructions_yfloor065_validation'/run/(raw.stem+'_recon_adaptive_yfloor_eodclean_sy4.tif')
+    run=['run14','run16'][args.index//17];acq=args.index%17+1;base=ROOT/'archive/data/raw_runs'/run
+    raw=next(base.glob(f'*_{acq:05d}.tif'));lab=base/(raw.stem+'_splatted_aligned_to_session.tif');source=ROOT/'archive/data/raw_runs/reconstructions_yfloor065_validation'/run/(raw.stem+'_recon_adaptive_yfloor_eodclean_sy4.tif')
     out=ROOT/'results/multifov_20260917/aligned'/run/f'acq{acq:05d}';out.mkdir(parents=True,exist_ok=False)
     target=out/'aligned.partial.tif';shape=tifffile.memmap(source,mode='r').shape;assert shape[0]==4400
     m=tifffile.memmap(target,shape=shape,dtype=np.float32,bigtiff=True);del m

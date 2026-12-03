@@ -1,0 +1,9 @@
+<p>Question: is it our NMF <i>solver</i> that finds the cells, or our <i>input</i>? We gave CaImAn's standard CNMF solver exactly the movie our NMF
+sees &mdash; V, the spike-band movie of all 16 training recordings (70,400 frames, 2&times;2-binned to 90&times;234 px, 0.44% of samples non-zero) &mdash;
+with the same number of sources (K = 30), CaImAn's greedy initialisation, no calcium dynamics (p = 0), the default merge threshold (0.8) and one
+background component (the default; nb = 0 is not supported by CaImAn's greedy initialisation and crashed). gSig (cell radius in binned pixels)
+was tried at 3, 4 and 5. CaImAn's own quality check (trace SNR &ge; 2, spatial correlation &ge; .85, plus its CNN shape classifier) kept every component,
+so "with" and "without" evaluation give the same set here.</p>
+<p>Each CNMF component was then turned into a footprint with the same rule we apply to our NMF maps, matched one-to-one to our 30 NMF maps
+(Hungarian matching on map correlation), and finally sent through our unchanged post-processing (cell filter, dendrites, co-firing merge).
+The same post-processing code applied to our own NMF maps reproduces our current 11 footprints exactly (identical files), so the chain is the same for both.</p>

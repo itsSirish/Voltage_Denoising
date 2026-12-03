@@ -8,7 +8,7 @@
 #SBATCH --mem=64GB
 #SBATCH --gres=gpu:1
 #SBATCH --no-requeue
-# EXACT epoch2 final-stage recipe (run12/hand_masks/big_B_august_ep2, job 15727025 opt dict), original dencell/train.py,
+# EXACT epoch2 final-stage recipe (run12/hand_masks/big_B_august_ep2, job 15727025 opt dict), original code/dencell/train.py,
 # warm-started from epoch2's parent (sf_run12_spatial_blind_tsf_pilot/model_best.pth). Only VD_ARM-specific knobs differ:
 #   autobg : --event_roistack = Codex's 18 automatic background-corrected masks (ROI losses AND event sampler), acqs 1-16
 #   acq17  : --acqs 00017 only (manual 19 ROIs, as epoch2); acq17_efXXX: same with --event_fraction $VD_EF (fewer repeats per event window)

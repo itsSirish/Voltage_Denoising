@@ -1,0 +1,14 @@
+<ul>
+<li>The 19 hand-drawn ROIs are the only reference. They were drawn on the mean image, so they favour cells that are visible there; a component on a
+real but dim cell, a dendrite or an out-of-focus cell counts as "on no hand cell". Hand ROIs were never used to build footprints; they were used to
+score every method and, for the off-the-shelf tools only, to pick the best setting of the sweep (which makes those numbers optimistic for the tools).</li>
+<li>Off-the-shelf settings come from CaImAn 1.13.2's own demo files. The demos are written for calcium imaging (CNMF, CNMF-E) or for 1-photon voltage
+imaging (VolPy); our data are 2-photon voltage recordings reconstructed from a scanned pattern (440 Hz, 180&times;468 px). Where the calcium settings
+cannot apply (spikes of 1-2 frames) we changed them and say so: p = 0 and no temporal down-sampling on the high-passed movie and on V.</li>
+<li>The sweep was run on one training recording (acq 16, 4,400 frames). The chosen setting was then run on every recording, and the per-recording
+results were pooled with CaImAn's own multi-session registration. A plain concatenation of all 70,400 raw frames does not fit in the per-user memory of
+the CPU queue, so the raw-movie tools also ran on a 10&times;-averaged concatenation (44 Hz), which keeps slow signals but removes spikes.</li>
+<li>CNMF on V needed ~60-100 GB of memory for 70,400 frames (it ran out of memory at 56 GB); all 16 recordings were used.</li>
+<li>VolPy's documented demo call (<code>utils.mrcnn_inference</code>) points to the wrong function in CaImAn 1.13.2; the intended wrapper
+(<code>mrcnn_inference_pytorch</code>) was used, and a replica that keeps all detections and scores reproduces its output.</li>
+</ul>
