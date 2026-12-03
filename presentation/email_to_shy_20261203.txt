@@ -1,0 +1,13 @@
+Hey Shy, Stephen, Erdem,
+
+I have compiled and cleaned all the work so far and have pushed my code and findings to this repo: https://github.com/itsSirish/Voltage_Denoising (branch dencell-clean). Stephen can go through it as well for a verification pass. I won't be able to make it to this Friday's meeting as I am flying to NeurIPS, but I will be available online after I land.
+
+I've also made a Google Drive folder (Dropbox has a 2 GB limit) with the slides and animation I generated so far: https://drive.google.com/drive/folders/1Ay9GFLLQj1PDq333w3sYdvwi7d5JNIeR. I've also added the main dashboard HTML files (one per recording, and for run12 one per experiment); please download a file and open it in a browser, as Drive itself can't display HTML. The slides and the animation still need fixing in some areas, but I've added them for viewing as well.
+
+Kernels: I retrained the spatial branch with a 5×5 first layer, and it didn't improve on 3×3. The learned filters are distinct (not degenerate) and mostly act as local averages. With the dilated layers they already reach well beyond 3×3, so 3×3 looks sufficient so far. (I will add a dedicated slide for this with more ablations.)
+
+NMF footprints: Cell footprints are now found directly from the movie's spike activity instead of being drawn by hand. Pieces of the same cell are joined only if they fire together. In our held-out tests so far, they performed comparably to or better than hand masks.
+
+Autoregressive: I trained our current small DenCell model with NMF footprints, giving it only the 8 previous frames instead of 4 before and 4 after. The model itself runs at about 2 ms per frame on an H200 (about 485 frames/s), so it should be fast enough for real-time use; I haven't yet timed the full pipeline including reconstruction.
+
+Diagram: The revised overview is in the slides and the Drive folder. The temporal branch is a transformer over neighbouring frames, and the spatial branch is a blind-spot CNN on the current frame. Fusion sits outside the spatial branch, and its output is added to the temporal branch's output. Masks are used only during training (for the loss and for choosing training samples), not at inference.
