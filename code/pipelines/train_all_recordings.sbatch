@@ -55,7 +55,7 @@ for e in $EVAL; do
   cp $CK $R/models/$EB/; D=$TMP/den_ep${e}.tif
   "$PY" -u $SF/infer.py --data_file $REF --model_file $CK --norm $R/models/$EB/norm.npz --output_file $D --batch_size 8
   "$PY" -u $R/code/eval/score_one_ruler.py "${NAME}_ep${e}=$D" $CMP --ref $REF --roistack $ROIS --out $OUT/oneruler_ep${e}.json || echo "ruler failed ep$e"
-  "$PY" -u $R/archive/experiments/1_final_model/2026-11-23_best_model_all_data/scripts/flash_any.py $OUT/flash_ep${e}.json $REF $ROIS $OUT/oneruler_ep${e}.json "${NAME}_ep${e}=$D" $CMP || echo "flash failed ep$e"
+  "$PY" -u $R/code/eval/flash_any.py $OUT/flash_ep${e}.json $REF $ROIS $OUT/oneruler_ep${e}.json "${NAME}_ep${e}=$D" $CMP || echo "flash failed ep$e"
   rm -f $D; done
 "$PY" - <<PYEOF
 import json, os

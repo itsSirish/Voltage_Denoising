@@ -1,0 +1,32 @@
+gen_k0_s1	none	4	run12/no_masks/tiny_A2_20261101				
+gen_k0_s2	none	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k2_d1	hand:3,16	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k2_d2	hand:14,15	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k2_d3	hand:2,18	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k4_d1	hand:3,9,12,13	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k4_d2	hand:2,4,10,14	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k4_d3	hand:0,4,5,13	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k8_d1	hand:1,3,5,12,14,16,17,18	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k8_d2	hand:0,2,5,10,11,15,16,18	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_k8_d3	hand:1,2,4,5,11,14,15,17	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_kall_s1	hand:0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17,18	4	run12/no_masks/tiny_A2_20261101				
+gen_f1_kall_s2	hand:0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17,18	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k2_d1	hand:9,16	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k2_d2	hand:4,13	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k2_d3	hand:4,13	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k4_d1	hand:7,8,10,17	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k4_d2	hand:4,9,14,16	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k4_d3	hand:2,3,7,18	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k8_d1	hand:0,1,6,8,9,12,14,16	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k8_d2	hand:1,2,3,4,10,13,14,16	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_k8_d3	hand:0,2,4,8,9,10,12,16	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_kall_s1	hand:0,1,2,3,4,6,7,8,9,10,11,12,13,14,16,17,18	4	run12/no_masks/tiny_A2_20261101				
+gen_f2_kall_s2	hand:0,1,2,3,4,6,7,8,9,10,11,12,13,14,16,17,18	4	run12/no_masks/tiny_A2_20261101				
+gen_k19_s1	hand:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18	4	run12/no_masks/tiny_A2_20261101				
+gen_k19_s2	hand:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18	4	run12/no_masks/tiny_A2_20261101				
+hand_tsal2	hand:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18	4	run12/hand_masks/tiny_A2_20261101	--saliency_time 2			
+nmf_tsal2	fp:/scratch/vsp7230/Voltage_Denoising/experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/footprints_dend_merged/footprints_roistack.tif:/scratch/vsp7230/Voltage_Denoising/experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/footprints_dend_merged/footprints_weights.tif	4	run12/nmf_masks/tiny_A2_20261101	--saliency_time 2			
+hand_long9	hand:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18	4	run12/hand_masks/tiny_A2_20261101		9	2 5	
+nmf_long9	fp:/scratch/vsp7230/Voltage_Denoising/experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/footprints_dend_merged/footprints_roistack.tif:/scratch/vsp7230/Voltage_Denoising/experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/footprints_dend_merged/footprints_weights.tif	4	run12/nmf_masks/tiny_A2_20261101		9	2 5	
+hand_k8win	hand:0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18	4					k8
+nmf_k8win	fp:/scratch/vsp7230/Voltage_Denoising/experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/footprints_dend_merged/footprints_roistack.tif:/scratch/vsp7230/Voltage_Denoising/experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/footprints_dend_merged/footprints_weights.tif	4					k8

@@ -6,7 +6,7 @@ pixels outside all ROIs dilated 8 px, frames 200..1200.   usage: rim2.py out.jso
 import sys, json, numpy as np, tifffile
 from scipy.ndimage import binary_erosion, binary_dilation
 R = '/scratch/vsp7230/Voltage_Denoising/'; E = R + ''
-ev = json.load(open(E + 'archive/results/noroi_20261023_leftovers/oneruler_00017.json'))['events_per_roi']
+ev = json.load(open(E + 'data/reference_events/oneruler_00017.json'))['events_per_roi']
 hand = tifffile.imread(R + 'data/run12/masks/hand_masks.tif') > 0
 rois = [r for r, e in enumerate(ev) if len(e) >= 2]
 bgm = ~binary_dilation(hand.any(0), iterations=8)

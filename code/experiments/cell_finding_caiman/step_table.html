@@ -1,0 +1,53 @@
+<p class='mut'>What each pipeline does at each step. "Ours" also says why it does it on these recordings. Settings for CNMF, CNMF-E and VolPy are
+the ones in CaImAn 1.13.2's own demo files (<code>params_demo_pipeline.json</code>, <code>params_demo_pipeline_cnmfE.json</code>,
+<code>demo_pipeline_voltage_imaging.py</code>) unless a sweep is stated.</p>
+<div class='tw'><table>
+<tr><th>step</th><th>ours (spike-band NMF + post-processing)</th><th>CaImAn CNMF</th><th>CaImAn CNMF-E</th><th>CaImAn VolPy</th></tr>
+<tr><td>1. Input / preprocessing</td>
+<td>Raw movie minus its 31-frame running mean (keeps fast changes; a spike lasts 1-2 frames at 440 Hz) &rarr; 2&times;2 binning &rarr; Gaussian blur
+(&sigma; 2.5 binned px) &rarr; per-pixel noise level &sigma; (median absolute deviation) &rarr; keep only what exceeds 3&sigma;: V = max(signal &minus; 3&sigma;, 0).<br>
+<i>Why:</i> a spike is only ~1.5&sigma; in a single raw pixel; pooling a cell's pixels raises it to ~5&sigma;. Only 0.44% of V's samples are non-zero,
+so V is a map of "who had a supra-noise fast event when". Slow brightness changes, scan-line stripes and the reconstruction's correlated
+pixel noise (lag-1 correlation 0.56) mostly fall below the 3&sigma; cut.</td>
+<td>Motion-corrected raw movie as is; noise level per pixel from its high-frequency power; demo down-samples 2&times; in space and time for initialisation.</td>
+<td>Raw movie; for seeding, each frame is filtered with a centred Gaussian (&sigma; = gSig) and two seed images are computed: local correlation
+(Cn) and peak-to-noise ratio (PNR).</td>
+<td>Two summary images: the mean image, and the local-correlation image after removing a 1-s running baseline (max over 4-s windows).</td></tr>
+<tr><td>2. Initialisation</td>
+<td>K = 30 sources, deterministic SVD-based start (scikit-learn <code>nndsvda</code>) on all 16 training recordings at once (70,400 frames).</td>
+<td>"Greedy ROI": repeatedly take the brightest blurred spot, fit one source in a window around it, subtract; K per patch (demo 4 in 31&times;31-px patches).</td>
+<td>Seeds = pixels where both Cn &gt; min_corr and PNR &gt; min_pnr (demo .8 / 10); greedy, two passes.</td>
+<td>None &mdash; a Mask R-CNN network trained on VolPy's annotated 1-photon voltage data detects cell-shaped objects in the summary image.</td></tr>
+<tr><td>3. Factorisation model + constraints</td>
+<td>V &asymp; W&middot;H, both non-negative; sparsity penalty on the maps H; squared error; no background term (V already has zero baseline).</td>
+<td>Movie &asymp; A&middot;C + background (b&middot;f, 2 components in the demo) + noise; A, C non-negative; maps local and sparse.</td>
+<td>Movie &asymp; A&middot;C + B, where the background B at each pixel is predicted from a ring of pixels around it (1-photon style background).</td>
+<td>No factorisation for detection.</td></tr>
+<tr><td>4. Temporal model</td>
+<td>None: the time courses W are free non-negative numbers (each non-zero entry is a fast event).</td>
+<td>Calcium kinetics: autoregressive decay (p = 1) with deconvolution (OASIS). Set to p = 0 for voltage.</td>
+<td>Same as CNMF (p = 1 in the demo).</td>
+<td>After detection, SpikePursuit extracts a trace per ROI and detects spikes adaptively (needs the ROIs first).</td></tr>
+<tr><td>5. Spatial refinement</td>
+<td>Map &rarr; footprint: blur 1 px, keep &gt; 25% of the peak, area 15-900 binned px, back to full resolution. Then "dendrites": regress the
+full-resolution fast band of all 16 recordings on each footprint's time course and keep pixels at z &gt; 4 connected to the footprint.<br>
+<i>Why:</i> the blur and the 25% cut trim thin processes that fire with the soma.</td>
+<td>Alternates: each pixel regressed (non-negatively) on the time courses &rarr; new maps; then time courses re-estimated.</td>
+<td>Same, with the ring background.</td>
+<td>Mask from the network, fixed.</td></tr>
+<tr><td>6. Merging</td>
+<td>Merge overlapping pieces (&gt; 20% of the smaller) only if they co-fire: &ge; 50% of the smaller piece's spikes have a spike of the other within &plusmn;1 frame;
+split a footprint whose pixels fire at different spikes.<br><i>Why:</i> a cell can come out as soma + dendrite pieces; neighbouring cells overlap but fire independently.</td>
+<td>Merge components that overlap and whose traces correlate &gt; merge_thr (.85 demo; .8 default).</td>
+<td>Same, merge_thr .7.</td>
+<td>None.</td></tr>
+<tr><td>7. Selection / rejection</td>
+<td>Size filter; border rule (drop if &ge; 15% within 8 px of the frame edge, where alignment padding sits); cell filter: footprint at least 1.2&times; brighter
+than a 2-6-px ring around it in the mean image (removes sources where no cell is visible).</td>
+<td><code>evaluate_components</code>: trace SNR &ge; 2, spatial correlation r &ge; .85, CNN shape classifier &ge; .99.</td>
+<td>SNR &ge; 2.5, r &ge; .85, no CNN.</td>
+<td>Detection confidence &ge; .7 and size &radic;area 5-22 px.</td></tr>
+<tr><td>8. Output</td>
+<td>11 footprints (support + weights) that drive the denoiser's cell terms.</td><td>Footprints A, traces C, spikes S, background.</td>
+<td>Same as CNMF.</td><td>Binary ROIs, then traces and spike times.</td></tr>
+</table></div>

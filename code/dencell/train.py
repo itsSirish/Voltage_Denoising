@@ -154,7 +154,7 @@ def main():
     ap.add_argument("--roi_weightstack", default="",
                     help="(n_roi,H,W) per-pixel weights for the ROI trace/amp terms in place of "
                          "the uniform mask average (e.g. lab correlation weights from "
-                         "experiments/1_final_model/2026-10-28_v1_frame_rates/scripts/score/fit_lab_weights.py). Masked by the ROI and "
+                         "archive/experiments/1_final_model/2026-10-28_v1_frame_rates/scripts/score/fit_lab_weights.py). Masked by the ROI and "
                          "renormalised per ROI; the event sampler still uses the binary masks.")
     ap.add_argument("--pseudo_trace_w", type=float, default=0.0,
                     help="ROI-free trace loss using detached image-derived saliency as a soft mask")

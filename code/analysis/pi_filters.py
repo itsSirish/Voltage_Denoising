@@ -144,7 +144,7 @@ OUT = dict(shape=SH, functional=FUN, knockouts=KO, layer1_frac_active=[round(flo
 json.dump(OUT, open(O + 'filters.json', 'w'), indent=1); print(json.dumps({k_: v for k_, v in OUT.items() if k_ not in ('knockouts', 'shape')}, indent=1), flush=True)
 np.savez_compressed(O + 'filters_rf.npz', rf1651=RF[1651], rf1640=RF[1640])
 
-# ---------------- figures ----------------
+# ---------------- archive/code/figures_old ----------------
 labB = 'stage B hand19 (meeting model)'; W1, b1, cos, e, deep, Wd = KER[labB]
 order = np.lexsort((-W1.sum(1), np.round(np.array(SH[labB]['dc_frac_layer1']), 1)))[::-1]
 fig = plt.figure(figsize=(18, 8.2)); gs = fig.add_gridspec(4, 16, wspace=0.15, hspace=0.35)

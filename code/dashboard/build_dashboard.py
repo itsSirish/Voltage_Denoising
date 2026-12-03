@@ -57,8 +57,8 @@ MARKERS
   dedicated marker lane under each trace's axis; nothing is ever drawn across the
   waveform itself.
 
-    python pipelines/dashboards/build_dashboard.py --acq 00017
-    python pipelines/dashboards/build_dashboard.py --acq 00005
+    python code/eval/dashboards/build_dashboard.py --acq 00017
+    python code/eval/dashboards/build_dashboard.py --acq 00005
 """
 from __future__ import annotations
 
@@ -113,22 +113,22 @@ RAW = ("input", "Raw reconstruction — adaptive y-floor + sy4 EOD-clean", "#f2b
 # The dropdown, in order. id -> (label, colour, path template).
 DENOISED = [
     ("blind", "Blind TimeSformer — clean, but inverts the doublet", "#eb6834",
-     ROOT / "models/sf_run12_yfloor_4400_splataligned_to_session/denoised_{acq}.tif"),
+     ROOT / "archive/models/superseded/run12_yfloor_4400_splataligned_to_session/denoised_{acq}.tif"),
     ("gain_s1_g080", "Band-split gain · s1 g0.80 — quiet end of the gain sweep", "#4da3ff",
      ROOT / "results/bandsplit_gain_render/s1_g0.80/denoised_{acq}.tif"),
     ("gain_s1_g090", "Band-split gain · s1 g0.90", "#7cc4ff",
      ROOT / "results/bandsplit_gain_render/s1_g0.90/denoised_{acq}.tif"),
     ("tb_bs4_ep0", "Two-branch bs4 · epoch 0 — the one you liked", "#22c55e",
-     ROOT / "results/twobranch_v2/twobranch_v3_bs4/denoised_{acq}.tif"),
+     ROOT / "archive/results/twobranch_v2/twobranch_v3_bs4/denoised_{acq}.tif"),
     ("tb_bs5_ep0", "Two-branch bs5 · epoch 0", "#14b8a6",
-     ROOT / "results/twobranch_v2/twobranch_v3_bs5/denoised_{acq}.tif"),
+     ROOT / "archive/results/twobranch_v2/twobranch_v3_bs5/denoised_{acq}.tif"),
     ("tb_bs4_long", "Two-branch bs4 LONG · epoch 35 of 36", "#f97316",
-     ROOT / "results/twobranch_v2/twobranch_long_bs4/denoised_{acq}.tif"),
+     ROOT / "archive/results/twobranch_v2/twobranch_long_bs4/denoised_{acq}.tif"),
     ("tb_bs5_long28", "Two-branch bs5 LONG · epoch 28 (mid-training)", "#22d3ee",
-     ROOT / "results/twobranch_v2/twobranch_long_bs5_ep28/denoised_{acq}.tif"),
+     ROOT / "archive/results/twobranch_v2/twobranch_long_bs5_ep28/denoised_{acq}.tif"),
     ("tb_spen05_ep1", "Two-branch bs5 · spatial penalty 0.5 · ep1 — bg σ 11.4, dip 0.96×, amp 1.04×",
      "#059669",
-     ROOT / "results/twobranch_v2/tb_lv_spen05_ep1/denoised_{acq}.tif"),
+     ROOT / "archive/results/twobranch_v2/tb_lv_spen05_ep1/denoised_{acq}.tif"),
 ]
 
 
@@ -159,16 +159,16 @@ RUN16_RAW = ("input", "Raw reconstruction — run16 adaptive y-floor + sy4 EOD-c
 DENOISED_RUN16: list = []
 
 # old FOV (FOV3, 440 Hz, 2200 frames, 150x382, 19 ROIs).  Its roistack is the ORIGINAL
-# data/oldfov3/roistack.tif -- the same 19-ROI stack the whole 2026-06 era used -- not a raw_runs one.
+# data/old_fov3/roistack.tif -- the same 19-ROI stack the whole 2026-06 era used -- not a raw_runs one.
 # No manual_reference_events and no stim: the four hand-labelled peak-dip-peak events are
 # run12 ROI-7 events and marking another FOV with them would be a lie.
 OLDFOV_RAW = ("input", "Raw reconstruction — old FOV adaptive_sharp (EOD-cleaned)",
               "#f2b544",
-              ROOT / "data/oldfov3/data_oldfov_eodclean/recon_{acq}_adaptive_sharp.tif")
+              ROOT / "data/old_fov3/data_oldfov_eodclean/recon_{acq}_adaptive_sharp.tif")
 DENOISED_OLDFOV: list = []
 
 RUNS = {
-    "oldfov": {"roistack": ROOT / "data/oldfov3/roistack.tif",
+    "oldfov": {"roistack": ROOT / "data/old_fov3/roistack.tif",
                "raw": OLDFOV_RAW, "denoised": DENOISED_OLDFOV,
                "references": None, "stim": None},
     "run12": {"roistack": ROOT / "data/run12/masks/hand_masks.tif",
@@ -188,7 +188,7 @@ RUNS = {
               "raw": RUN16_RAW, "denoised": DENOISED_RUN16,
               "references": None, "stim": ROOT / "data/run16/session/stim-16.npy"},
     # V1 rate series (2026-10-28): own frame rates; stage A/B come in through --extra-methods.
-    **{f"v1_{hz}": {"roistack": ROOT / f"data/raw_runs/new_800hz_20261028/roistack_{hz}Hz_{acq}.tif",
+    **{f"v1_{hz}": {"roistack": ROOT / f"data/v1_rates/masks/hand_masks_{hz}Hz_{acq}.tif",
                     "raw": ("input", f"Raw reconstruction — V1 {hz} Hz adaptive (aligned)", "#f2b544",
                             ROOT / "data/v1_rates/recon/recon_{acq}_adaptive.tif"),
                     "denoised": [], "references": None, "stim": None, "fr": float(hz)}

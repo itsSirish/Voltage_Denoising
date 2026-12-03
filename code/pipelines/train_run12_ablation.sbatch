@@ -14,7 +14,7 @@
 #   A2 : + blind-spot CNN, pixel loss only, bs 2, 3 ep x 1600 fr  (sampler from VD_MASK)
 #   B  : ep2 recipe (cell terms + sampler from VD_MASK), stop at model_2
 # env:
-#   VD_NAME   run name (outputs experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/runs/$VD_NAME)
+#   VD_NAME   run name (outputs archive/experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/runs/$VD_NAME)
 #   VD_A      stage-A exp name under models (default run12/stage_A/tiny_A_20261030 = symmetric, patch 16)
 #   VD_PATCH  transformer patch size (default 16)        -- must match VD_A
 #   VD_CAUSAL 1 = past-only window t-8..t-1 (--causal)   -- must match VD_A

@@ -32,8 +32,8 @@ method cannot improve its own score by moving the goalposts.
 Usage
 -----
   python eval/score_one_ruler.py --out figs/x/oneruler.json \
-      --ref data/training_inputs/data_run12_yfloor/recon_00017_adaptive_yfloor.tif \
-      --roistack data/raw_runs/run12/roistack.tif \
+      --ref experiments/new_runs/recon/run12_yfloor_inputs/recon_00017_adaptive_yfloor.tif \
+      --roistack data/run12/masks/hand_masks.tif \
       name1=path/to/denoised.tif name2=...
 """
 import argparse, json, os, sys

@@ -42,3 +42,7 @@ code/recon/voltage-imaging-recon/Data/
 *.webp
 *.png
 !presentation/figure/*.png
+!presentation/figure/*.pdf
+presentation/figure/data/
+code/baselines/DeepVIDv2/
+experiments/new_runs/

@@ -16,7 +16,7 @@ downsampling), so it takes `(frame, sm, n_y, n_x, p)`. Every other method takes 
 cloud `(py, px, val, oy, ox)`.
 
 REGISTRY is the single source of truth for each method's default parameters. These are the
-values that produced the figures in `figures/` — previously they were copy-pasted into ten
+values that produced the archive/code/figures_old in `archive/code/figures_old/` — previously they were copy-pasted into ten
 different scripts as `ADA = {...}` / `KR = {...}` blocks, which is exactly how they drift.
 """
 import numpy as np
@@ -236,7 +236,7 @@ def dedup(py, px, val):
     The raw scan oversamples: many samples snap to one output pixel. Collapsing them first is
     not cosmetic — duplicate points make the kriging RBF system singular, and they bias IDW /
     adaptive by letting one physical location vote many times. Every script that produced the
-    figures in `figures/` deduped before reconstructing, so this is the default.
+    archive/code/figures_old in `archive/code/figures_old/` deduped before reconstructing, so this is the default.
     """
     pts = np.column_stack([py, px])
     _, inv = np.unique(np.round(pts, 3), axis=0, return_inverse=True)

@@ -1,5 +1,5 @@
-# 2026-11-23 best model on all lab data: dataset table (sourced). Extends experiments/1_final_model/2026-11-11_nmf_recipe_all_data/scripts/ds.sh with run12 and v1_880.
-R=/scratch/vsp7230/Voltage_Denoising; TI=$R/archive/data/training_inputs; V1=$TI/data_v1_rates_20261028; RR=$R/archive/data/raw_runs; FA=$R/archive/experiments/1_final_model/2026-11-11_nmf_recipe_all_data/outputs/fp
+# 2026-11-23 best model on all lab data: dataset table (sourced). Extends code/experiments/final_model_all_recordings/recipe11nov_datasets.sh with run12 and v1_880.
+R=/scratch/vsp7230/Voltage_Denoising;  V1=$R/data/v1_rates/recon; FA=$R/archive/experiments/1_final_model/2026-11-11_nmf_recipe_all_data/outputs/fp
 A16=00001,00002,00003,00004,00005,00006,00007,00008,00009,00010,00011,00012,00013,00014,00015,00016
 BSZ=8; EA=""; INITA=""
 case ${DS:?} in

@@ -9,7 +9,7 @@ The raw series is staged into a memmap so the worker processes share it instead 
 receiving a multi-GB copy. Frames are dealt round-robin across workers (`chunks`), so a slow
 frame doesn't strand a core.
 
-NOTE ON FRAME COUNT: everything here defaults to ALL frames. The metrics and figures in this
+NOTE ON FRAME COUNT: everything here defaults to ALL frames. The metrics and archive/code/figures_old in this
 repo are full-length (2200 frames for acq00050, 4400 for 3p5) — a subsampled recon has a
 different noise floor and is not comparable to them. `--frames N` exists for smoke tests.
 """
