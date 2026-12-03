@@ -1,4 +1,4 @@
-"""DenCell overview figure (paper style, ~1/3 page): horizontal, NPG (Nature) palette, Liberation Sans, no italics.
+"""DenCell overview figure (paper style, ~1/3 page): horizontal, near-monochrome blue-grey palette, Liberation Sans, no italics.
 Real data (run12 held-out acq 17, from prep_figure_data.py): input frames, denoised frames (NMF co-firing DenCell),
 mean image with hand / NMF / Cellpose masks, ROI traces. Schematic parts: attention, blind spot, convs, fusion.
 Notation as in the explainer film: x(t-4)...x(t+4), y = x(t); y-hat LF + y-hat HF = y-hat.
@@ -17,10 +17,10 @@ plt.rcParams.update({'font.family': 'Liberation Sans', 'pdf.fonttype': 42, 'svg.
 D = np.load(OUT + 'data/figure_architecture_data.npz')
 raw, den, mean, hand, nmf, cp = D['raw'], D['den'], D['mean'], D['hand'] > 0, D['nmf'] > 0, D['cp'] > 0
 EV = json.loads(str(D['ev'])); TS = 131                      # frame 1651 = ROI 7 spike (index in the 1520-1700 window)
-# NPG palette: lanes navy / red / teal / brown, light tints; cells: other NPG colours
-TB, SB, FU, SG = '#3C5488', '#E64B35', '#00A087', '#7E6148'
-TBL, SBL, FUL, SGL = '#E9EDF5', '#FCECE9', '#E2F3EF', '#F3EEE9'
-TBM, SBM = '#B9C3DC', '#F6C9C1'
+# one blue-grey family: lanes navy / steel / slate / grey, light tints; cells: muted blues and teals
+TB, SB, FU, SG = '#2F4B7C', '#4F7CAC', '#4A7F8C', '#6E6E6E'
+TBL, SBL, FUL, SGL = '#EDF0F6', '#EEF3F9', '#ECF3F4', '#F4F4F4'
+TBM, SBM = '#B7C3D9', '#C4D6EA'
 INK, MID, LIGHT, LINE = '#1A1A1A', '#5E5E5E', '#A0A0A0', '#3F3F3F'
 YLF, YHF = r'$\hat{y}_{\mathrm{LF}}$', r'$\hat{y}_{\mathrm{HF}}$'
 W, H = 180, 74
@@ -49,7 +49,7 @@ def slab(x, y, w, h, ec, fc_side, dx=1.6, dy=1.0):
 
 # ---------------- cell colours (one per hand-drawn cell in the crop; same colour in masks and traces) ----------------
 inside = [r for r in range(len(hand)) if hand[r].sum() > 40]
-PAL = ['#4DBBD5', '#F39B7F', '#91D1C2', '#8491B4', '#DC0000', '#B09C85', '#F7C548', '#6A9F58']
+PAL = ['#2F6DB5', '#7FB2DE', '#5E9C8F', '#9AA6C4', '#3F5E8C', '#A9C9C2', '#6F8FBF', '#B9C8DE']
 order = [7, 15] + [r for r in inside if r not in (7, 15)]
 CC = {r: PAL[i % len(PAL)] for i, r in enumerate(order)}
 def overlay(masks):
@@ -153,7 +153,7 @@ cols = [(122.2, 4), (126.4, 5), (130.6, 4), (134.8, 1)]
 pts = [[(cx, y_) for y_ in (np.linspace(37.0, 44.2, nn) if nn > 1 else [40.6])] for cx, nn in cols]
 for a, b in zip(pts[:-1], pts[1:]):
     for p in a:
-        for q in b: ax.plot([p[0], q[0]], [p[1], q[1]], color='#8CCFC2', lw=0.25, zorder=4)
+        for q in b: ax.plot([p[0], q[0]], [p[1], q[1]], color='#A9C4CA', lw=0.25, zorder=4)
 for col in pts:
     for p in col: ax.add_patch(Circle(p, 0.65, fc='white', ec=FU, lw=0.45, zorder=5))
 arrow((139.0, 40.6), (145.0, 40.6), FU); t(142.0, 43.0, YHF, 6.2, FU)
