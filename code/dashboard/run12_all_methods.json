@@ -1,0 +1,74 @@
+[
+ [
+  "dencell_nmf",
+  "DenCell · NMF co-firing masks",
+  "#00441b",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/hand_vs_nmf_vs_no_masks/denoised_run12_acq17_nmf_cofiring_masks.tif"
+ ],
+ [
+  "dencell_hand",
+  "DenCell · hand masks (19 cells)",
+  "#1b7837",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/hand_vs_nmf_vs_no_masks/denoised_run12_acq17_hand_masks.tif"
+ ],
+ [
+  "dencell_none",
+  "DenCell · no masks",
+  "#7f7f7f",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/hand_vs_nmf_vs_no_masks/denoised_run12_acq17_no_masks.tif"
+ ],
+ [
+  "dencell_past_nmf",
+  "DenCell · past frames only · NMF",
+  "#2166ac",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/causal_past_only/denoised_run12_acq17_past_only_nmf_masks.tif"
+ ],
+ [
+  "dencell_past_hand",
+  "DenCell · past frames only · hand",
+  "#67a9cf",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/causal_past_only/denoised_run12_acq17_past_only_hand_masks.tif"
+ ],
+ [
+  "dencell_unet_nmf",
+  "DenCell · U-Net temporal branch · NMF",
+  "#54278f",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/unet_vs_transformer/denoised_run12_acq17_unet_nmf_masks.tif"
+ ],
+ [
+  "dencell_unet_hand",
+  "DenCell · U-Net temporal branch · hand",
+  "#9e9ac8",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/unet_vs_transformer/denoised_run12_acq17_unet_hand_masks.tif"
+ ],
+ [
+  "dencell_5x5",
+  "DenCell · 5×5 first-layer filters · hand",
+  "#e6550d",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/kernel_3x3_vs_5x5/denoised_run12_acq17_layer1_5x5_hand_masks.tif"
+ ],
+ [
+  "cellpose_big",
+  "Earlier big model · Cellpose masks",
+  "#fdae6b",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/cellpose_masks/denoised_run12_acq17_cellpose_masks_big_model.tif"
+ ],
+ [
+  "support",
+  "SUPPORT (retrained on our input)",
+  "#6a51a3",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/baselines/denoised_run12_acq17_support.tif"
+ ],
+ [
+  "deepvid",
+  "DeepVID",
+  "#8c6d31",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/baselines/denoised_run12_acq17_deepvid.tif"
+ ],
+ [
+  "cellmincer",
+  "CellMincer",
+  "#c7a252",
+  "/scratch/vsp7230/Voltage_Denoising/experiments/baselines/denoised_run12_acq17_cellmincer.tif"
+ ]
+]

@@ -1,0 +1,1176 @@
+{
+ "cnmfe_raw": {
+  "variants": {
+   "acq17": {
+    "K": 0,
+    "covered": [],
+    "iou30": [],
+    "spiking_iou30": [],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep1": {
+    "K": 8,
+    "covered": [
+     0,
+     1,
+     3,
+     5,
+     7,
+     14
+    ],
+    "iou30": [
+     1,
+     5,
+     7
+    ],
+    "spiking_iou30": [
+     5,
+     7
+    ],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep2": {
+    "K": 3,
+    "covered": [
+     3,
+     5,
+     7
+    ],
+    "iou30": [
+     5,
+     7
+    ],
+    "spiking_iou30": [
+     5,
+     7
+    ],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep3": {
+    "K": 2,
+    "covered": [
+     3,
+     5
+    ],
+    "iou30": [
+     5
+    ],
+    "spiking_iou30": [
+     5
+    ],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep4": {
+    "K": 1,
+    "covered": [
+     3
+    ],
+    "iou30": [],
+    "spiking_iou30": [],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "concat_tavg10": {
+    "K": 11,
+    "covered": [
+     0,
+     1,
+     5,
+     6,
+     7,
+     13,
+     16
+    ],
+    "iou30": [
+     0,
+     1,
+     5,
+     6,
+     7,
+     13
+    ],
+    "spiking_iou30": [
+     0,
+     5,
+     6,
+     7
+    ],
+    "extra": 4,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "concat_sweepbest": {
+    "K": 11,
+    "covered": [
+     0,
+     1,
+     5,
+     6,
+     7,
+     13,
+     16
+    ],
+    "iou30": [
+     0,
+     1,
+     5,
+     6,
+     7,
+     13
+    ],
+    "spiking_iou30": [
+     0,
+     5,
+     6,
+     7
+    ],
+    "extra": 4,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "acq17_noeval": {
+    "K": 2,
+    "covered": [
+     7
+    ],
+    "iou30": [
+     7
+    ],
+    "spiking_iou30": [
+     7
+    ],
+    "extra": 1,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_noeval_rep2": {
+    "K": 17,
+    "covered": [
+     0,
+     1,
+     3,
+     5,
+     7,
+     14,
+     15
+    ],
+    "iou30": [
+     1,
+     3,
+     5,
+     7,
+     14
+    ],
+    "spiking_iou30": [
+     5,
+     7
+    ],
+    "extra": 5,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_noeval_rep3": {
+    "K": 11,
+    "covered": [
+     0,
+     1,
+     3,
+     5,
+     7,
+     14,
+     15
+    ],
+    "iou30": [
+     1,
+     3,
+     5,
+     7
+    ],
+    "spiking_iou30": [
+     5,
+     7
+    ],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_noeval_rep4": {
+    "K": 7,
+    "covered": [
+     3,
+     5,
+     7,
+     14,
+     15
+    ],
+    "iou30": [
+     5,
+     7
+    ],
+    "spiking_iou30": [
+     5,
+     7
+    ],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "concat_tavg10_noeval": {
+    "K": 23,
+    "covered": [
+     0,
+     1,
+     3,
+     5,
+     6,
+     7,
+     13,
+     14,
+     15,
+     16
+    ],
+    "iou30": [
+     0,
+     1,
+     3,
+     5,
+     6,
+     7,
+     13,
+     14,
+     15
+    ],
+    "spiking_iou30": [
+     0,
+     5,
+     6,
+     7,
+     15
+    ],
+    "extra": 10,
+    "span2": 0,
+    "median_best_iou": 0.285
+   },
+   "concat_sweepbest_noeval": {
+    "K": 23,
+    "covered": [
+     0,
+     1,
+     3,
+     5,
+     6,
+     7,
+     13,
+     14,
+     15,
+     16
+    ],
+    "iou30": [
+     0,
+     1,
+     3,
+     5,
+     6,
+     7,
+     13,
+     14,
+     15
+    ],
+    "spiking_iou30": [
+     0,
+     5,
+     6,
+     7,
+     15
+    ],
+    "extra": 10,
+    "span2": 0,
+    "median_best_iou": 0.285
+   }
+  },
+  "best_training_variant": "concat_tavg10_noeval"
+ },
+ "cnmfe_hp": {
+  "variants": {
+   "acq17": {
+    "K": 63,
+    "covered": [
+     7
+    ],
+    "iou30": [],
+    "spiking_iou30": [],
+    "extra": 62,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep1": {
+    "K": 390,
+    "covered": [
+     0,
+     3,
+     5,
+     7,
+     8,
+     10,
+     11,
+     14,
+     15
+    ],
+    "iou30": [
+     3,
+     5,
+     7,
+     11,
+     14,
+     15
+    ],
+    "spiking_iou30": [
+     5,
+     7,
+     15
+    ],
+    "extra": 376,
+    "span2": 0,
+    "median_best_iou": 0.188
+   },
+   "union_rep2": {
+    "K": 245,
+    "covered": [
+     0,
+     3,
+     5,
+     7,
+     10,
+     14,
+     15
+    ],
+    "iou30": [
+     3,
+     5,
+     7,
+     14,
+     15
+    ],
+    "spiking_iou30": [
+     5,
+     7,
+     15
+    ],
+    "extra": 233,
+    "span2": 0,
+    "median_best_iou": 0.178
+   },
+   "union_rep3": {
+    "K": 165,
+    "covered": [
+     0,
+     3,
+     5,
+     7,
+     10,
+     14,
+     15
+    ],
+    "iou30": [
+     3,
+     5,
+     7,
+     14,
+     15
+    ],
+    "spiking_iou30": [
+     5,
+     7,
+     15
+    ],
+    "extra": 153,
+    "span2": 0,
+    "median_best_iou": 0.104
+   },
+   "union_rep4": {
+    "K": 126,
+    "covered": [
+     0,
+     3,
+     7,
+     14
+    ],
+    "iou30": [
+     3,
+     7,
+     14
+    ],
+    "spiking_iou30": [
+     7
+    ],
+    "extra": 117,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "acq17_noeval": {
+    "K": 268,
+    "covered": [
+     5,
+     7,
+     13,
+     17
+    ],
+    "iou30": [],
+    "spiking_iou30": [],
+    "extra": 263,
+    "span2": 0,
+    "median_best_iou": 0.126
+   },
+   "union_noeval_rep2": {
+    "K": 705,
+    "covered": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17
+    ],
+    "iou30": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15
+    ],
+    "spiking_iou30": [
+     4,
+     5,
+     6,
+     7,
+     15
+    ],
+    "extra": 668,
+    "span2": 1,
+    "median_best_iou": 0.342
+   },
+   "union_noeval_rep3": {
+    "K": 606,
+    "covered": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     7,
+     8,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17
+    ],
+    "iou30": [
+     2,
+     3,
+     4,
+     5,
+     7,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15
+    ],
+    "spiking_iou30": [
+     4,
+     5,
+     7,
+     15
+    ],
+    "extra": 572,
+    "span2": 1,
+    "median_best_iou": 0.342
+   },
+   "union_noeval_rep4": {
+    "K": 503,
+    "covered": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     7,
+     8,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "iou30": [
+     2,
+     3,
+     5,
+     7,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15
+    ],
+    "spiking_iou30": [
+     5,
+     7,
+     15
+    ],
+    "extra": 475,
+    "span2": 1,
+    "median_best_iou": 0.316
+   }
+  },
+  "best_training_variant": "union_noeval_rep2"
+ },
+ "cnmf_raw": {
+  "variants": {
+   "acq17": {
+    "K": 2,
+    "covered": [
+     5
+    ],
+    "iou30": [
+     5
+    ],
+    "spiking_iou30": [
+     5
+    ],
+    "extra": 1,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep1": {
+    "K": 8,
+    "covered": [
+     1,
+     5,
+     7
+    ],
+    "iou30": [
+     1,
+     7
+    ],
+    "spiking_iou30": [
+     7
+    ],
+    "extra": 5,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep2": {
+    "K": 5,
+    "covered": [
+     1,
+     5,
+     7
+    ],
+    "iou30": [
+     1,
+     7
+    ],
+    "spiking_iou30": [
+     7
+    ],
+    "extra": 2,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep3": {
+    "K": 3,
+    "covered": [
+     1,
+     5,
+     7
+    ],
+    "iou30": [
+     1,
+     7
+    ],
+    "spiking_iou30": [
+     7
+    ],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep4": {
+    "K": 1,
+    "covered": [
+     1
+    ],
+    "iou30": [
+     1
+    ],
+    "spiking_iou30": [],
+    "extra": 0,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "concat_tavg10": {
+    "K": 11,
+    "covered": [
+     0,
+     1,
+     5,
+     7,
+     12,
+     15,
+     16
+    ],
+    "iou30": [
+     1,
+     5,
+     7,
+     12,
+     15
+    ],
+    "spiking_iou30": [
+     5,
+     7,
+     15
+    ],
+    "extra": 4,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "concat_sweepbest": {
+    "K": 11,
+    "covered": [
+     0,
+     1,
+     5,
+     7,
+     12,
+     15,
+     16
+    ],
+    "iou30": [
+     1,
+     5,
+     7,
+     12,
+     15
+    ],
+    "spiking_iou30": [
+     5,
+     7,
+     15
+    ],
+    "extra": 4,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "acq17_noeval": {
+    "K": 308,
+    "covered": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "iou30": [
+     1,
+     3,
+     4,
+     5,
+     7,
+     10,
+     12,
+     14,
+     16
+    ],
+    "spiking_iou30": [
+     4,
+     5,
+     7
+    ],
+    "extra": 276,
+    "span2": 0,
+    "median_best_iou": 0.289
+   },
+   "union_noeval_rep2": {
+    "K": 548,
+    "covered": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "iou30": [
+     1,
+     4,
+     5,
+     7,
+     9,
+     10,
+     11,
+     12,
+     14,
+     15,
+     17,
+     18
+    ],
+    "spiking_iou30": [
+     4,
+     5,
+     7,
+     15,
+     17
+    ],
+    "extra": 489,
+    "span2": 1,
+    "median_best_iou": 0.36
+   },
+   "union_noeval_rep3": {
+    "K": 519,
+    "covered": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "iou30": [
+     1,
+     4,
+     5,
+     7,
+     9,
+     10,
+     11,
+     12,
+     14,
+     15,
+     17,
+     18
+    ],
+    "spiking_iou30": [
+     4,
+     5,
+     7,
+     15,
+     17
+    ],
+    "extra": 461,
+    "span2": 1,
+    "median_best_iou": 0.36
+   },
+   "union_noeval_rep4": {
+    "K": 499,
+    "covered": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "iou30": [
+     1,
+     4,
+     5,
+     7,
+     9,
+     10,
+     11,
+     12,
+     14,
+     15,
+     17,
+     18
+    ],
+    "spiking_iou30": [
+     4,
+     5,
+     7,
+     15,
+     17
+    ],
+    "extra": 443,
+    "span2": 1,
+    "median_best_iou": 0.36
+   },
+   "concat_tavg10_noeval": {
+    "K": 297,
+    "covered": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "iou30": [
+     1,
+     3,
+     4,
+     5,
+     7,
+     9,
+     10,
+     11,
+     12,
+     14,
+     15,
+     17,
+     18
+    ],
+    "spiking_iou30": [
+     4,
+     5,
+     7,
+     15,
+     17
+    ],
+    "extra": 257,
+    "span2": 1,
+    "median_best_iou": 0.36
+   },
+   "concat_sweepbest_noeval": {
+    "K": 286,
+    "covered": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "iou30": [
+     1,
+     3,
+     4,
+     5,
+     7,
+     9,
+     10,
+     11,
+     12,
+     14,
+     15,
+     17,
+     18
+    ],
+    "spiking_iou30": [
+     4,
+     5,
+     7,
+     15,
+     17
+    ],
+    "extra": 246,
+    "span2": 1,
+    "median_best_iou": 0.336
+   }
+  },
+  "best_training_variant": "concat_sweepbest_noeval"
+ },
+ "volpy_demo": {
+  "K": 1,
+  "covered": [
+   7
+  ],
+  "iou30": [
+   7
+  ],
+  "spiking_iou30": [
+   7
+  ],
+  "extra": 0,
+  "span2": 0,
+  "median_best_iou": 0.0
+ },
+ "volpy": {
+  "variants": {
+   "acq17": {
+    "K": 6,
+    "covered": [
+     0,
+     1,
+     7,
+     14,
+     16
+    ],
+    "iou30": [
+     0,
+     7,
+     14,
+     16
+    ],
+    "spiking_iou30": [
+     0,
+     7
+    ],
+    "extra": 1,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep1": {
+    "K": 16,
+    "covered": [
+     0,
+     1,
+     5,
+     7,
+     8,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "iou30": [
+     0,
+     5,
+     7,
+     8,
+     12,
+     13,
+     14,
+     15,
+     16
+    ],
+    "spiking_iou30": [
+     0,
+     5,
+     7,
+     8,
+     15
+    ],
+    "extra": 5,
+    "span2": 0,
+    "median_best_iou": 0.291
+   },
+   "union_rep2": {
+    "K": 13,
+    "covered": [
+     0,
+     1,
+     7,
+     8,
+     12,
+     14,
+     16
+    ],
+    "iou30": [
+     0,
+     7,
+     8,
+     12,
+     14,
+     16
+    ],
+    "spiking_iou30": [
+     0,
+     7,
+     8
+    ],
+    "extra": 5,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep3": {
+    "K": 12,
+    "covered": [
+     0,
+     1,
+     7,
+     8,
+     12,
+     14,
+     16
+    ],
+    "iou30": [
+     0,
+     7,
+     8,
+     12,
+     14,
+     16
+    ],
+    "spiking_iou30": [
+     0,
+     7,
+     8
+    ],
+    "extra": 4,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "union_rep4": {
+    "K": 10,
+    "covered": [
+     0,
+     7,
+     8,
+     12,
+     14,
+     16
+    ],
+    "iou30": [
+     0,
+     7,
+     8,
+     12,
+     14,
+     16
+    ],
+    "spiking_iou30": [
+     0,
+     7,
+     8
+    ],
+    "extra": 3,
+    "span2": 0,
+    "median_best_iou": 0.0
+   },
+   "joint_summary": {
+    "K": 8,
+    "covered": [
+     7,
+     8,
+     12,
+     14,
+     16
+    ],
+    "iou30": [
+     7,
+     8,
+     12,
+     14,
+     16
+    ],
+    "spiking_iou30": [
+     7,
+     8
+    ],
+    "extra": 2,
+    "span2": 0,
+    "median_best_iou": 0.0
+   }
+  },
+  "best_training_variant": "union_rep1"
+ }
+}

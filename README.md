@@ -1,60 +1,36 @@
-# Voltage Denoising
+# DenCell — self-supervised denoising for two-photon voltage imaging
 
-Denoising of accelerated **two-photon voltage imaging** data. Code, job scripts, and
-analysis for the speed/SNR tradeoff problem: faster frame rates mean shorter dwell
-times, fewer photons, and lower SNR — this repo explores reconstruction and
-denoising approaches to recover fast spikes (~1–3 ms) from noisy recordings.
+DenCell denoises voltage-imaging movies without clean ground truth. One two-branch network:
 
-> **Data is not in this repo.** The recordings (~199 GB) live separately at
-> `/scratch/sd5963/voltage_denoising_2026/data` and are git-ignored. See
-> [Data](#data) below.
+- **Temporal branch**: a small space-time transformer predicts frame *t* from frames *t−4…t+4* **without ever seeing frame t** → estimate **T**.
+- **Spatial branch**: a blind-spot CNN looks at frame *t* only; each pixel sees its surroundings but **never its own 9×9 square** (48 learned 3×3 filters in layer 1, five dilated layers, applied in four rotations) → 32 features.
+- **Fusion**: a per-pixel network turns T and the 32 features into a correction **C**; output = **T + C**.
 
-## The recordings
+Training compares the output with the noisy measured frame (valid because a pixel never sees itself), plus cell terms that use masks
+(hand-drawn, automatic NMF footprints, or Cellpose). Masks are used only in training. Inference is the same forward pass with no loss and no masks.
 
-- **Modality:** 440 Hz, EOD-accelerated, resonant-scanned 2P voltage imaging
-  (FORCE-1s indicator), ~19 neurons under drifting-grating visual stimulation.
-- **Scope:** 80 acquisitions = 10 reps × 8 orientations, same FOV/session.
-- **Stages** (per acquisition, all `.tif`):
-  | suffix | meaning |
-  |---|---|
-  | *(ends in digits)* | **raw** line-scan data |
-  | `_splatted` | reconstructed onto a regular image grid |
-  | `_splatted_aligned` | + motion-corrected |
-  | `_splatted_aligned_to_session` | + motion-corrected to a common session reference |
+## Where things are
 
-### Raw file layout (verified)
-A raw `.tif` is a flat stack of **4400 pages** of shape `(32, 3606)` int16,
-interleaved by channel:
+| folder | what is in it |
+|---|---|
+| `data/` | one folder per recording: `raw/`, `recon/` (what the model reads), `masks/` (hand, NMF, Cellpose), `session/`; plus public datasets and the frozen scoring events |
+| `code/` | `dencell/` (model) · `recon/` (scan → movie) · `masks/` (NMF masks) · `pipelines/` (Slurm jobs) · `eval/` (ruler) · `dashboard/` · `baselines/` · `analysis/` |
+| `experiments/` | one folder per question (hand vs NMF vs no masks, Cellpose, in vs out of domain, causal, kernel, U-Net, baselines, cell finding, final model, PI questions) with explicitly named movies and scores |
+| `models/` | checkpoints: `models/<recording>/<mask type>/<size>_<stage>_<date>` (see `models/README.md`) |
+| `presentation/` | the explainer film, the deck, the main figure, the dashboards |
+| `papers/` | literature (PDFs) |
+| `docs/` | `TRIED_LEDGER.md` (everything tried; read before proposing a method), `EXPERIMENTS_ARCHIVE.md`, catalogs, meeting notes |
+| `notes/` | shared working memory for Claude/Codex sessions |
+| `logs/` | Slurm job logs |
+| `archive/` | everything superseded, kept out of the way (old code, docs, models, results, cleanup records) |
 
-```
-page 0 = frame0, ch0 (fluorescence)   page 1 = frame0, ch1 (beam position)
-page 2 = frame1, ch0 ...              reshape -> (2200, 2, 32, 3606)
-                                                 frame x channel x scanline x sample
-```
-- **ch0** = fluorescence (photon counts).
-- **ch1** = beam position — a folded sinusoid (resonant scanner), telling you
-  *where* each fluorescence sample landed. Required for reconstruction.
-- Each frame is a single thin **strip** (32 scan-lines) — the acceleration trick
-  that enables 440 Hz. Reconstruction maps it to a `(150, 382)` image plane.
+`PROJECT_MAP.md` lists every folder in one line. `PATHS.md` translates paths used in old notes and logs.
 
-### Reconstruction ("splatting")
-Non-uniform (in space) samples are gridded onto a regular plane with a Gaussian
-kernel. Parameters in `splat_params.json` (in the data dir): 3× upsampling,
-σ = 0.25 px, 5-spot EOD demux, 71% central temporal fill. The reconstruction
-code + GUI is the lab's private repo:
-<https://github.com/shohamlab/eo-accelerated-2p> (request access) — **not** included here.
+## Main entry points
 
-## Repository layout
+- Model: `code/dencell/model_v3.py` (`SUPPORTFormerV3`, the DenCell class), `code/dencell/laine.py` (spatial branch)
+- Train: `code/dencell/train.py`; run12 pipeline (stages A → A2 → B + scoring): `code/pipelines/train_run12_ablation.sbatch`; all recordings: `code/pipelines/train_all_recordings.sbatch`
+- Denoise a movie: `code/dencell/infer.py --data_file <movie.tif> --model_file models/<…>/model_2.pth --norm models/<…>/norm.npz --output_file <out.tif>`
+- Score: `code/eval/score_one_ruler.py` with `data/reference_events/oneruler_00017.json`
 
-- `*.py` — exploration, reconstruction-kernel comparisons, denoising baselines,
-  figure/movie generation (`explore_data.py`, `recon_methods.py`, `cpu_baselines.py`,
-  `local_pmd.py`, `make_*.py`, ...).
-- `denoise/` — denoising pipelines and HPC job scripts (`*.sbatch`, `*.sh`,
-  `run_*.sh`, `infer_support.py`, `prepare_data.py`, `SETUP.md`). The `SUPPORT/`
-  and `SRDTrans/` subfolders are third-party clones and are git-ignored.
-
-## Data
-
-Not version-controlled. Located at `/scratch/sd5963/voltage_denoising_2026/data`
-with its own `README.md` and `splat_params.json`. Outputs (figures, movies, model
-checkpoints, `.tif`/`.pkl`/`.npy`) are regenerated by the scripts and are git-ignored.
+Paths in scripts are absolute for the NYU Torch HPC cluster (`/scratch/vsp7230/Voltage_Denoising`). Jobs run through Slurm.

@@ -1,0 +1,16 @@
+{
+ "gen_f1_kall_s1": {
+  "splitcorr": 0.4221264125332342,
+  "splitcorr_per_roi": {
+   "5": 0.4221264125332342,
+   "6": 0.17430058103603369,
+   "7": 0.4837813882798969,
+   "8": 0.40723866885388593,
+   "15": 0.4490628148347757
+  },
+  "rim_median": 0.8225395083427429,
+  "rim_roi7": 1.0117002725601196,
+  "bg_sigma": 12.805735258952607,
+  "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/gen_f1_kall_s1/denoised_00017_ep2.tif"
+ }
+}

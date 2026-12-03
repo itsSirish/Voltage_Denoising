@@ -1,0 +1,11 @@
+<section id="r_subsets">
+<p class="eyebrow">RESULT 4 · DO MASKS HELP CELLS WITHOUT MASKS?</p>
+<h2>Masks on other cells teach spike shape, not spike height</h2>
+<div class="cards">
+<div class="card"><p class="big">0.73 → 0.93</p><p class="lead">Spike shape match for cells without a mask (p &lt; 0.001)</p></div>
+<div class="card"><p class="big">0.38 → 0.85</p><p class="lead">Spikes peaking at the right frame</p></div>
+<div class="card"><p class="big">0.76 → 0.79</p><p class="lead">Spike height: no real change (p = 0.33). With the cell’s own mask: 0.92</p></div>
+</div>
+<p class="note">46 training runs, 4 held-out cells, no masks vs hand masks on all other cells. Background σ: 33.7 with no masks, 12.8 with masks on the other cells.</p>
+<aside>Source: experiments/3_ablations/2026-11-20_do_masks_generalise_to_other_cells/outputs/mask_stats.json (stratified bootstrap and permutation tests over runs).</aside>
+</section>

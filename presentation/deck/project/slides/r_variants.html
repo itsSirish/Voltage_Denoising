@@ -1,0 +1,10 @@
+<section id="r_variants" class="alt">
+<p class="eyebrow">RESULT 5 · ONE CHANGE AT A TIME</p>
+<h2>Past-only works; the transformer beats a U-Net; 5 × 5 adds nothing</h2>
+<table class="tbl">
+<tr><th style="width:52%">Variant (masks)</th><th style="width:16%">Background σ</th><th style="width:19%">Spike height kept</th><th style="width:13%">d′</th></tr>
+<tr><td>Reference: frames t−4…t+4 (hand)</td><td>10.4</td><td>0.90</td><td>59.7</td></tr><tr><td>Past only: frames t−8…t−1 (hand)</td><td>18.7</td><td>0.82</td><td>29.7</td></tr><tr><td>Past only (NMF co-firing)</td><td>9.7</td><td>1.04</td><td>77.5</td></tr><tr><td>U-Net temporal branch (hand)</td><td>31.4</td><td>0.90</td><td>21.0</td></tr><tr><td>U-Net temporal branch (NMF)</td><td>30.7</td><td>0.98</td><td>23.7</td></tr><tr><td>Layer-1 filters 5 × 5 (hand)</td><td>12.4</td><td>0.91</td><td>49.9</td></tr>
+</table>
+<p class="note">One training run each. The 3 × 3 control rerun for the kernel test was cancelled, so run-to-run spread is not measured here.</p>
+<aside>Sources: experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/runs/{hand19_rep4, causal_hand, nmf_cofire_past, unet_k4_hand, unet_k4_nmfco, k_k1_5}/oneruler.json. Past-only means the temporal branch sees frames t-8..t-1, so DenCell can run as frames arrive.</aside>
+</section>

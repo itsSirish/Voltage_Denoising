@@ -1,0 +1,16 @@
+{
+ "hand19_rep4": {
+  "splitcorr": 0.43097442871584585,
+  "splitcorr_per_roi": {
+   "5": 0.43097442871584585,
+   "6": 0.17590363698579245,
+   "7": 0.4870401542897215,
+   "8": 0.3989323767145627,
+   "15": 0.4377654455203496
+  },
+  "rim_median": 1.02561354637146,
+  "rim_roi7": 1.0511763095855713,
+  "bg_sigma": 8.991525041966687,
+  "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/hand19_rep4/denoised_00017_ep2.tif"
+ }
+}

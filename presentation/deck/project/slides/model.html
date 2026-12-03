@@ -1,0 +1,7 @@
+<section id="model">
+<p class="eyebrow">THE MODEL</p>
+<h2>Two estimates of each frame, then a correction</h2>
+<img class="fig" src="/_blob/ba0a6a4b0515374efc589b129ed0b76a" alt="DenCell diagram: temporal branch gives T from the 8 neighbouring frames, spatial branch gives a blind estimate S from frame t, fusion compares them and adds correction C; output is T plus C">
+<p class="note">Temporal branch: transformer over the 8 neighbouring frames; frame t is never seen. Spatial branch: blind-spot CNN on frame t, 48 learned 3 × 3 filters in layer 1; a pixel never sees its own 9 × 9 square. Fusion: a per-pixel network; output = T + C.</p>
+<aside>Tiny temporal transformer: 16x16 patches, 360 tokens of 96 numbers per frame, 2 factorized blocks, decoder with 360 queries, 7.7 M parameters. Spatial branch: one 5-layer stack (dilations 1, 2, 4, 8, 16) applied to the frame in 4 rotations; layers 2-5 hold 48x48 kernels of 3x3 each; the 1x1 mix gives 32 features. Fusion 33 -> 64 -> 32 -> 1 (4,289 parameters).</aside>
+</section>

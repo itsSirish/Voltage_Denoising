@@ -1,0 +1,23 @@
+#stage { --ground:#ffffff; --main:#6f5e4a; --second:#111111; --accent:#c51b7d; --cnn:#5b4290; --amber:#ffb300; --slot:#1b7837; --trl:#e9e2d6; --cnnl:#f1eef7; color:var(--second); font-family:var(--sans, system-ui, sans-serif) }
+#stage { --muted:color-mix(in srgb, var(--second) 62%, var(--ground)); --rule:color-mix(in srgb, var(--second) 16%, var(--ground)); --faint:color-mix(in srgb, var(--second) 5%, var(--ground)); --amberink:color-mix(in srgb, var(--amber) 55%, var(--second)); --grid:color-mix(in srgb, var(--ground) 45%, transparent) }
+.ground { position:absolute; inset:0; background:var(--ground) }
+.words { position:absolute; margin:0; display:flex; flex-direction:column; gap:14px } .words > * { margin:0 }
+.line { font-size:60px; line-height:1.08; font-weight:700; letter-spacing:-0.015em } .sub { font-size:32px; line-height:1.32; color:var(--muted) }
+.tag { font-size:22px; line-height:1.2; font-weight:700; letter-spacing:.09em; text-transform:uppercase; color:var(--muted) }
+.tr { color:var(--main) } .cn { color:var(--cnn) } .sp { color:var(--accent) } .sl { color:var(--slot) } .am { color:var(--amberink) }
+.art { position:absolute; left:0; top:0; width:1920px; height:1080px; overflow:visible; pointer-events:none }
+.layer { position:absolute; left:0; top:0; width:1920px; height:1080px; transform-origin:960px 540px }
+.tile { position:absolute; background-repeat:no-repeat; background-color:var(--second); box-shadow:0 10px 28px rgba(0,0,0,.16) }
+.tile.px { image-rendering:pixelated } .tile.fig { background-color:var(--ground); box-shadow:none }
+.lab { position:absolute; margin:0; font-size:28px; line-height:1.2; color:var(--muted); white-space:nowrap }
+.lab b { color:var(--second); font-weight:700 }
+.num { font-variant-numeric:tabular-nums }
+.big { position:absolute; margin:0; font-size:72px; line-height:1; font-weight:700; letter-spacing:-0.01em; font-variant-numeric:tabular-nums; white-space:nowrap }
+.op { position:absolute; margin:0; font-size:80px; line-height:1; font-weight:300; color:var(--muted) }
+.chip { position:absolute; margin:0; padding:8px 16px; border-radius:8px; font-size:30px; font-weight:700; background:var(--ground); border:2px solid var(--rule); white-space:nowrap; font-variant-numeric:tabular-nums }
+.box { position:absolute; box-sizing:border-box; border-radius:16px; border:3px solid var(--main); background:var(--trl) }
+.box.c { border-color:var(--cnn); background:var(--cnnl) }
+.cap { position:absolute; left:96px; bottom:54px; width:1700px; margin:0; font-size:34px; line-height:1.3; color:var(--second) }
+.cap b { font-weight:700 }
+#stage { --pos:#b2182b; --neg:#2166ac }
+.mgrid { position:absolute; display:grid; gap:2px } .mgrid > span { display:flex; align-items:center; justify-content:center; font-variant-numeric:tabular-nums; color:var(--second); border-radius:2px }

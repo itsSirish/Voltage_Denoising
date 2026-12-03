@@ -1,0 +1,125 @@
+{
+ "ref": "/scratch/vsp7230/Voltage_Denoising/data/run12/recon/recon_00017_adaptive_yfloor.tif",
+ "roistack": "/scratch/vsp7230/Voltage_Denoising/data/run12/masks/hand_masks.tif",
+ "bg_dilate": 8,
+ "estimator": "successive-difference MAD, bg = outside all ROIs dilated 8 px",
+ "amplitude": "ratio of the 51-frame high-passed ROI-mean trace at each frozen event frame",
+ "events_detected_on": "raw, 5.0 sigma of the 51-frame high-pass",
+ "n_events": 33,
+ "events_per_roi": [
+  [
+   1290
+  ],
+  [],
+  [],
+  [],
+  [
+   3715
+  ],
+  [
+   44,
+   47,
+   50,
+   1511,
+   2203,
+   2321,
+   2430
+  ],
+  [
+   3082,
+   3086
+  ],
+  [
+   580,
+   1651,
+   1655,
+   1658,
+   2911
+  ],
+  [
+   2910,
+   2914,
+   2991,
+   3075,
+   3080,
+   3289,
+   3293
+  ],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [
+   667,
+   673,
+   764,
+   767,
+   1553,
+   1557,
+   2112,
+   2433,
+   4341
+  ],
+  [],
+  [
+   2654
+  ],
+  []
+ ],
+ "rows": [
+  {
+   "name": "raw",
+   "path": "/scratch/vsp7230/Voltage_Denoising/data/run12/recon/recon_00017_adaptive_yfloor.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 552.348,
+   "cell_sigma": 835.55,
+   "noise_cut": 1.0,
+   "amp": 1.0,
+   "amp_p25": 1.0,
+   "amp_p75": 1.0,
+   "median_height": 703.2,
+   "dprime": 1.27,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0,
+    "4": 1.0,
+    "5": 1.0,
+    "6": 1.0,
+    "7": 1.0,
+    "8": 1.0,
+    "15": 1.0,
+    "17": 1.0
+   }
+  },
+  {
+   "name": "nmf_cofire_rep4",
+   "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/nmf_cofire_rep4/denoised_00017_ep2.tif",
+   "frames": 4400,
+   "t_offset": 0,
+   "events_outside_movie": 0,
+   "bg_sigma": 9.139,
+   "cell_sigma": 45.227,
+   "noise_cut": 60.44,
+   "amp": 0.9543,
+   "amp_p25": 0.8469,
+   "amp_p75": 1.0128,
+   "median_height": 701.6,
+   "dprime": 76.77,
+   "n_events": 33,
+   "amp_per_roi": {
+    "0": 1.0471630283467699,
+    "4": 0.10807338606541815,
+    "5": 0.9995895830734078,
+    "6": 0.5551838321214564,
+    "7": 0.9427668325489094,
+    "8": 0.8468586672311721,
+    "15": 1.0032531236828228,
+    "17": 0.4233995677141742
+   }
+  }
+ ]
+}

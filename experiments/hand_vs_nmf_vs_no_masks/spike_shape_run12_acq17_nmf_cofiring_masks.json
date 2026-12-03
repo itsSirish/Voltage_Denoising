@@ -1,0 +1,16 @@
+{
+ "nmf_cofire_rep4": {
+  "splitcorr": 0.38645380518157657,
+  "splitcorr_per_roi": {
+   "5": 0.43480477947294865,
+   "6": 0.15572065621364983,
+   "7": 0.46697912619208587,
+   "8": 0.38645380518157657,
+   "15": 0.376848233936083
+  },
+  "rim_median": 0.9453250169754028,
+  "rim_roi7": 1.102863073348999,
+  "bg_sigma": 8.412062520306293,
+  "path": "/scratch/vsp7230/Voltage_Denoising/key_results/experiments/ablate_20261101/runs/nmf_cofire_rep4/denoised_00017_ep2.tif"
+ }
+}

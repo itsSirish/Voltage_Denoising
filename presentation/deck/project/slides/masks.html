@@ -1,0 +1,13 @@
+<section id="masks">
+<p class="eyebrow">MASKS</p>
+<h2>Masks only tell training where the cells are</h2>
+<table class="tbl">
+<tr><th style="width:26%">Mask type</th><th style="width:40%">Where it comes from</th><th style="width:34%">Trained with</th></tr>
+<tr><td>Hand masks</td><td>Drawn by hand (19 cells in run12)</td><td>Current DenCell on run12; big model on V1 440 Hz</td></tr>
+<tr><td>NMF footprints</td><td>Found automatically from co-firing pixels</td><td>Final recipe, every recording</td></tr>
+<tr><td>Cellpose masks</td><td>Automatic, from the mean image</td><td>Only the earlier big model (September)</td></tr>
+<tr><td>No masks</td><td>—</td><td>Reference: what masks add</td></tr>
+</table>
+<p class="note">Masks enter in two places only: the cell terms of the loss (cell-mean trace, spike height) and the sampler that shows spike windows more often. Inference never uses them.</p>
+<aside>Big model = 768-dim, 12-layer temporal transformer (August to October and the V1 single-recording models). Current DenCell = 96-dim, 2-layer (since 30 October). Same two-branch architecture in both.</aside>
+</section>

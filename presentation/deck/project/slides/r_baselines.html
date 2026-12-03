@@ -1,0 +1,10 @@
+<section id="r_baselines">
+<p class="eyebrow">RESULT 2 · SAME RULER, SAME FRAMES</p>
+<h2>Published denoisers remove far less noise</h2>
+<table class="tbl">
+<tr><th style="width:50%">Method</th><th style="width:17%">Background σ</th><th style="width:19%">Spike height kept</th><th style="width:14%">d′</th></tr>
+<tr><td>Raw input</td><td>552</td><td>1.00</td><td>1.27</td></tr><tr><td>SUPPORT, stock weights</td><td>110–534</td><td>0.07–0.10</td><td>0.16–0.66</td></tr><tr><td>SUPPORT, retrained on our input (best of 15)</td><td>200</td><td>0.55</td><td>2.12</td></tr><tr><td>DeepVID</td><td>475</td><td>0.87</td><td>1.34</td></tr><tr><td>CellMincer</td><td>426</td><td>0.82</td><td>1.40</td></tr><tr class="tbl-row-best"><td>DenCell, NMF co-firing masks</td><td>9.1</td><td>0.95</td><td>76.8</td></tr>
+</table>
+<p class="note">SUPPORT retrained for 200 epochs with blind spots 3, 5 and 7; the row shows its best d′ (blind spot 7, 100 epochs).</p>
+<aside>Sources: experiments/5_baselines/2026-11-13_baselines_vs_dencell_one_ruler/outputs/oneruler.json and oneruler_dv_cm.json; experiments/5_baselines/2026-11-13_support_retrain/outputs/RESULTS.md.</aside>
+</section>

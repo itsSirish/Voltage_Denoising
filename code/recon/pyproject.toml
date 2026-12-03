@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vrecon"
+version = "1.0.0"
+description = "Scattered-data reconstruction for accelerated 2-photon voltage imaging"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy",
+    "scipy",
+    "tifffile",
+    "matplotlib",
+    "imageio",
+    "imageio-ffmpeg",
+    "scikit-image",
+]
+
+[project.optional-dependencies]
+gui = ["PyQt6", "pyqtgraph"]
+
+[project.scripts]
+# the one you want 95% of the time: reconstruct an acquisition with a chosen method
+reconstruct = "scripts.reconstruct:main"
+# side-by-side of every method + the metric table
+compare-methods = "scripts.compare_methods:main"
+
+[tool.setuptools]
+packages = ["vrecon", "scripts"]
+
+[tool.setuptools.package-data]
+vrecon = ["*.json"]

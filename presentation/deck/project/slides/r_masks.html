@@ -1,0 +1,10 @@
+<section id="r_masks" class="alt">
+<p class="eyebrow">RESULT 1 · RUN12, HELD-OUT ACQUISITION 17</p>
+<h2>Automatic NMF masks match or beat hand masks</h2>
+<table class="tbl">
+<tr><th style="width:46%">Model</th><th style="width:18%">Background σ</th><th style="width:20%">Spike height kept</th><th style="width:16%">d′</th></tr>
+<tr><td>Raw input</td><td>552</td><td>1.00</td><td>1.27</td></tr><tr><td>DenCell, no masks</td><td>33.9</td><td>0.62</td><td>12.8</td></tr><tr><td>DenCell, hand masks</td><td>10.4</td><td>0.90</td><td>59.7</td></tr><tr class="tbl-row-best"><td>DenCell, NMF co-firing masks (best)</td><td>9.1</td><td>0.95</td><td>76.8</td></tr>
+</table>
+<p class="note">Same model and recipe (A → A2 → B, stage-B checkpoint after epoch 2); only the masks differ. One training run each.</p>
+<aside>Sources: experiments/3_ablations/2026-11-01_tiny_pipeline_ablations/outputs/runs/{rc_k0,hand19_rep4,nmf_cofire_rep4}/oneruler.json. Spike height p25-p75: hand 0.76-0.98, NMF 0.85-1.01, none 0.40-0.88.</aside>
+</section>

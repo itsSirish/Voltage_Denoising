@@ -1,0 +1,12 @@
+{
+ "deepvid": {
+  "frames": 4393,
+  "lag": 3,
+  "corr": 0.996
+ },
+ "cellmincer": {
+  "frames": 4400,
+  "lag": 0,
+  "corr": 0.98
+ }
+}
