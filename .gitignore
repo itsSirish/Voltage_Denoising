@@ -42,3 +42,4 @@ code/recon/voltage-imaging-recon/Data/
 *.webp
 *.png
 !presentation/figure/*.png
+!presentation/figure/*.pdf
